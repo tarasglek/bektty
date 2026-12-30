@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">BekTTY</string>
+    <string name="app_name">BekTTY fork</string>
 
     <!-- Common actions -->
     <string name="back">Back</string>

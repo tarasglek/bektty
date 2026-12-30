@@ -1,3 +1,17 @@
+# BekTTY fork
+
+A fork of [sbekti/bektty](https://github.com/sbekti/bektty). The terminal keeps
+its size when the touch keyboard shows and in full screen, so coding agents
+don't print their whole history again. Back can hide the keyboard, then
+the bars, before it leaves the terminal. The app starts on the terminal it last
+showed. The fork also adds fonts for e-ink screens, post-quantum sign-in keys,
+and ports that your tailnet can reach.
+
+It has its own application ID, `com.tarasglek.bektty`, so it installs beside the
+original. The rest of this README describes the fork, except that the releases
+and the signing fingerprint below are the original's. The fork has no releases,
+so [build](#build) it yourself.
+
 # BekTTY
 
 BekTTY is an SSH terminal for Android tablets and phones. I built it to run
@@ -250,7 +264,7 @@ tmux failed to start. Review it before sharing. It stays on the device, under
 2 MB.
 
 To send it, open Settings > About > Share log. Over adb, it is in
-`/sdcard/Android/data/com.bekti.bektty/files/logs/`.
+`/sdcard/Android/data/com.tarasglek.bektty/files/logs/`.
 
 ## Build
 
@@ -267,8 +281,8 @@ scripts/deploy                 # release build, install on a device, and open
 
 Builds are signed with a key in `${XDG_DATA_HOME:-~/.local/share}/bektty`.
 `CREATE_SIGNING_KEY=1` creates one on the first build. Debug and release builds
-share one application ID (`com.bekti.bektty`), so a device only ever has one
-BekTTY. Keep the key: Android only installs an update signed with the same
+share one application ID (`com.tarasglek.bektty`), so a device only ever has one
+BekTTY fork. Keep the key: Android only installs an update signed with the same
 key.
 
 CI builds the release APK with a throwaway key on every push to `main` and
