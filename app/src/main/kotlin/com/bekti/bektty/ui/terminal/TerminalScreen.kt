@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -484,10 +485,11 @@ private fun TerminalContent(
                 if (!workspace.started) StartingUp(workspace, status)
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { TransferSnackbar(it) }
             }
-            if (workspace.started && showExtraKeys) {
+            // Takes its space before it shows, so the terminal starts at the size it keeps.
+            if (showExtraKeys) {
                 // tmux's own keys aren't needed when its windows are tabs here.
                 val tabs = ShortcutTab.entries.filter { it != ShortcutTab.Tmux || !workspace.keepsRunning }
-                if (panelOpen) {
+                if (panelOpen && workspace.started) {
                     ShortcutPanel(
                         tabs = tabs,
                         selected = panelTab.takeIf { it in tabs } ?: tabs.first(),
@@ -500,17 +502,19 @@ private fun TerminalContent(
                         }
                     )
                 }
-                ExtraKeys(
-                    keys = extraKeys,
-                    modifiers = modifiers,
-                    panelOpen = panelOpen,
-                    onSend = ::send,
-                    onPaste = ::paste,
-                    onPanel = {
-                        if (!panelOpen) ShortcutTab.detect(workspace.selected?.title)?.let { panelTab = it }
-                        panelOpen = !panelOpen
-                    }
-                )
+                Box(Modifier.reserveUntil(workspace.started)) {
+                    ExtraKeys(
+                        keys = extraKeys,
+                        modifiers = modifiers,
+                        panelOpen = panelOpen,
+                        onSend = ::send,
+                        onPaste = ::paste,
+                        onPanel = {
+                            if (!panelOpen) ShortcutTab.detect(workspace.selected?.title)?.let { panelTab = it }
+                            panelOpen = !panelOpen
+                        }
+                    )
+                }
             }
         }
     }
@@ -679,6 +683,12 @@ private fun TerminalArea(
         },
         modifier = Modifier.fillMaxSize()
     )
+}
+
+/** Takes the content's space at once, but shows it only when [shown]. */
+private fun Modifier.reserveUntil(shown: Boolean) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) { if (shown) placeable.place(0, 0) }
 }
 
 /**
