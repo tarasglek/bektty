@@ -1246,6 +1246,8 @@ class TerminalView(context: Context) : View(context) {
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection = input.connect(this, outAttrs)
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // Up to Android 15, going back arrives as a key. It leaves the terminal and isn't Escape.
+        if (keyCode == KeyEvent.KEYCODE_BACK && !event.isFromHardwareKeyboard()) return super.onKeyDown(keyCode, event)
         ctrlChanged(event)
         if (moving && keyCode == KeyEvent.KEYCODE_ESCAPE) {
             onMoveEnd()
@@ -1355,6 +1357,10 @@ class TerminalView(context: Context) : View(context) {
 }
 
 private fun ceilDiv(a: Int, b: Int) = (a + b - 1) / b
+
+/** Whether a full keyboard sent this key, rather than a button or the navigation bar. */
+internal fun KeyEvent.isFromHardwareKeyboard(): Boolean =
+    device?.let { !it.isVirtual && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC } == true
 
 /** True when a hardware keyboard is attached and open. */
 internal fun Configuration.hasHardwareKeyboard(): Boolean =
