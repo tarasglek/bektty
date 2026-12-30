@@ -26,6 +26,7 @@ import (
 	"unsafe"
 
 	"github.com/sbekti/bektty/native/tailscale/routing"
+	"github.com/sbekti/bektty/native/tailscale/serve"
 	"golang.org/x/net/dns/dnsmessage"
 	"tailscale.com/client/local"
 	// Lists network interfaces and resolves names where Android denies apps netlink (golang/go#40569).
@@ -44,6 +45,8 @@ var (
 	mu       sync.Mutex
 	server   *tsnet.Server
 	forwards = map[int]net.Listener{}
+
+	served serve.Ports
 )
 
 func main() {}
@@ -87,7 +90,7 @@ func localClient() (*local.Client, error) {
 	return s.LocalClient()
 }
 
-// stop shuts the node down and closes every forward.
+// stop shuts the node down and closes every forward and served port.
 func stop() {
 	mu.Lock()
 	s := server
@@ -98,6 +101,7 @@ func stop() {
 	for _, listener := range listeners {
 		listener.Close()
 	}
+	served.Set(nil, nil)
 	if s != nil {
 		s.Close()
 	}
@@ -332,6 +336,23 @@ func closeForward(local int) {
 	if listener != nil {
 		listener.Close()
 	}
+}
+
+// servePorts makes ports the only ones the tailnet can connect to, each passed on to its target. They
+// stay while the node is offline. With ports it can't read, it leaves none open.
+func servePorts(ports string) error {
+	wanted, err := serve.Parse(ports)
+	if err != nil {
+		served.Set(nil, nil)
+		return err
+	}
+	s := current()
+	if s == nil {
+		return errors.New("tailscale is off")
+	}
+	return served.Set(wanted, func(port int) (net.Listener, error) {
+		return s.Listen("tcp", ":"+strconv.Itoa(port))
+	})
 }
 
 // pipe copies between a local connection and a new tailnet connection to target, until either ends.

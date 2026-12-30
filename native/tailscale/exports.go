@@ -57,6 +57,9 @@ func bekttyForward(host *C.char, port C.int) C.int {
 //export bekttyCloseForward
 func bekttyCloseForward(local C.int) { closeForward(int(local)) }
 
+//export bekttyServe
+func bekttyServe(ports *C.char) C.int { return result(servePorts(C.GoString(ports))) }
+
 func result(err error) C.int {
 	if err != nil {
 		logf("bektty: %v", err)

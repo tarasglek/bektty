@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests the routing rule, then cross-compiles BekTTY's Tailscale node
+# Tests the routing rule and the served ports, then cross-compiles BekTTY's Tailscale node
 # (native/tailscale) into build/native-libs/<abi>/libbektty-tailscale.so.
 # Runs inside the build image (see scripts/build-apk).
 # Usage: native/build-tailscale [arm64-v8a|x86_64]
@@ -21,8 +21,8 @@ export GOPATH="$root/build/go" GOCACHE="$root/build/go/cache"
 export CC="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/$target$api-clang"
 mkdir -p "$out"
 cd "$root/native/tailscale"
-# The routing rule has no cgo, so its tests run here, on the build machine.
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test ./routing
+# These have no cgo, so their tests run here, on the build machine.
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test ./routing ./serve
 # Only the Tailscale features BekTTY's node uses are built in: direct and port-mapped connections,
 # MagicDNS, subnet routes, tailnet lock, the status bus tsnet waits on, Android's network discovery,
 # the cached network map, health, fallback TLS roots and receive offload. Log upload is left out, as

@@ -1,6 +1,7 @@
 package com.bekti.bektty.session
 
 import com.bekti.bektty.data.PortForward
+import com.bekti.bektty.data.ServedPort
 import java.net.URI
 import java.net.URISyntaxException
 
@@ -49,6 +50,26 @@ internal fun parsePortForward(text: String): PortForward? {
     return if (valid) PortForward(port, target) else null
 }
 
+/**
+ * Reads served ports typed as `ssh -R` takes forwards, such as 22:localhost:22, with spaces or commas between
+ * them. The host can be left out for this device itself: 22:22. Null when any isn't one, or two share a port.
+ */
+internal fun parseServedPorts(text: String): List<ServedPort>? {
+    val ports = text.split(SEPARATORS).filter { it.isNotEmpty() }.map { typed ->
+        val port = typed.substringBefore(':').toIntOrNull()?.takeIf { it in VALID_PORTS } ?: return null
+        val target = parsePortForward(typed.substringAfter(':', ""))?.takeIf { it.target.none(BRACKETS::contains) }
+            ?: return null
+        ServedPort(port, target.target, target.port)
+    }
+    return ports.takeIf { it.distinctBy(ServedPort::port).size == it.size }
+}
+
+/** [ports] as [parseServedPorts] and native/tailscale/serve read them. */
+internal fun describeServedPorts(ports: List<ServedPort>): String = ports.joinToString(" ") { served ->
+    val target = if (':' in served.target) "[${served.target}]" else served.target
+    "${served.port}:$target:${served.targetPort}"
+}
+
 /** True when [target] is the server itself. Each loopback address reaches it, so they count as one. */
 internal fun isServer(target: String) = target in SERVER_NAMES
 
@@ -90,6 +111,8 @@ internal const val LOOPBACK = "127.0.0.1"
 private val VALID_PORTS = 1..65_535
 private val SERVER_NAMES = setOf(LOOPBACK, "::1", "localhost")
 private val WHITESPACE = Regex("\\s+")
+private const val BRACKETS = "[]"
+private val SEPARATORS = Regex("[\\s,]+")
 private val PROGRAM = Regex("users:\\(\\(\"([^\"]+)\"")
 private val WILDCARDS = setOf("*", "0.0.0.0", "::", "")
 private val WEB_SCHEMES = setOf("http", "https")

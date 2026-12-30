@@ -139,6 +139,13 @@ and sign in in your browser.
 - Use Tailscale DNS looks up host names with your tailnet's DNS first, so
   MagicDNS names and split DNS domains work. Use full names, such as
   `server.example.com`, because search domains don't apply.
+- Ports open to your tailnet lets other devices connect to this one:
+  `22:localhost:22` makes port 22 of BekTTY's Tailscale address the device's own
+  port 22. The target can also be another machine that the device reaches. Your
+  tailnet's access rules decide who can connect. The ports work while BekTTY's
+  Tailscale is online: not once Android stops the app, nor from half a minute
+  after the device locks, unless a host connected through Tailscale keeps it
+  online.
 - BekTTY sends nothing to Tailscale's log servers.
 - Sign out removes BekTTY from your tailnet until you sign in again.
 

@@ -77,6 +77,7 @@ object Tailnet {
         val hostname: String,
         val subnetRoutes: Boolean,
         val dns: Boolean,
+        val ports: String,
         val online: Boolean
     )
 
@@ -93,6 +94,7 @@ object Tailnet {
                     settings.tailscaleHostname.ifBlank { defaultHostname },
                     settings.tailscaleSubnetRoutes,
                     settings.tailscaleDns,
+                    describeServedPorts(settings.tailscaleServe),
                     online
                 )
             }
@@ -112,17 +114,26 @@ object Tailnet {
                             ) {
                                 log.warn("failed to apply the settings")
                             }
+                            if (started) ports.serve(config.ports)
                         }
 
                         started -> {
                             started = false
                             nativeStop()
                             forwards.value = emptySet()
+                            ports.closed()
                             log.info("stopped")
                         }
                     }
                     ready.complete(Unit)
                 }
+        }
+    }
+
+    private val ports = ServedPorts { wanted ->
+        nativeServe(wanted).also { served ->
+            val names = wanted.ifEmpty { "no ports" }
+            if (served) log.info("serves $names") else log.warn("failed to serve $names")
         }
     }
 
@@ -221,10 +232,26 @@ object Tailnet {
     private external fun nativeRoute(address: String, local: String): String?
     private external fun nativeForward(host: String, port: Int): Int
     private external fun nativeCloseForward(port: Int)
+    private external fun nativeServe(ports: String): Boolean
 
     private const val POLL_MS = 2_000L
     private const val CONNECT_WAIT_MS = 10_000L
     private const val OFFLINE_DELAY_MS = 30_000L
+}
+
+/** Keeps the ports that the tailnet can connect to as wanted. [open] opens those it gets and closes the rest. */
+internal class ServedPorts(private val open: (String) -> Boolean) {
+    // Null when opening some failed, as the others may be open.
+    private var now: String? = ""
+
+    fun serve(wanted: String) {
+        if (wanted != now) now = wanted.takeIf(open)
+    }
+
+    /** Called when the node stopped, which closes them all. */
+    fun closed() {
+        now = ""
+    }
 }
 
 /**

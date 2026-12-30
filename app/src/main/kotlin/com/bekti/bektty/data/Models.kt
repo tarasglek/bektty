@@ -37,6 +37,13 @@ data class SavedWorkspace(
 @Serializable
 data class PortForward(val port: Int, val target: String)
 
+/**
+ * A port of BekTTY's own Tailscale node that the tailnet can connect to. Connections go on to [targetPort] at
+ * [target], which may be this device itself or anything it reaches.
+ */
+@Serializable
+data class ServedPort(val port: Int, val target: String, val targetPort: Int)
+
 /** Preferences that apply to every host. */
 @Serializable
 data class Settings(
@@ -91,7 +98,9 @@ data class Settings(
     /** Reaches private networks that tailnet devices serve as subnet routes. */
     val tailscaleSubnetRoutes: Boolean = true,
     /** Looks up names with the tailnet's DNS first: MagicDNS names and split DNS domains. */
-    val tailscaleDns: Boolean = true
+    val tailscaleDns: Boolean = true,
+    /** What devices on the tailnet can reach through BekTTY's node while it is online. */
+    val tailscaleServe: List<ServedPort> = emptyList()
 ) {
     enum class AppTheme { System, Light, Dark }
 

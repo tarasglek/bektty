@@ -2,6 +2,7 @@ package com.bekti.bektty.ui.settings
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -23,11 +24,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bekti.bektty.R
+import com.bekti.bektty.data.ServedPort
 import com.bekti.bektty.session.Tailnet
 import com.bekti.bektty.session.TailnetStatus
+import com.bekti.bektty.session.describeServedPorts
+import com.bekti.bektty.session.parseServedPorts
 import com.bekti.bektty.terminal.openLink
 import com.bekti.bektty.ui.components.ConfirmDialog
 import com.bekti.bektty.ui.components.FormDialog
@@ -42,6 +47,8 @@ fun TailscaleScreen(access: SettingsAccess, onBack: (() -> Unit)?) {
     val status by Tailnet.status.collectAsStateWithLifecycle(TailnetStatus())
     val running = status.state == TailnetStatus.RUNNING
     var editingHostname by rememberSaveable { mutableStateOf(false) }
+    var editingPorts by rememberSaveable { mutableStateOf(false) }
+    val ports = describeServedPorts(settings.tailscaleServe)
     SettingsPage(stringResource(R.string.tailscale), onBack) {
         SwitchRow(
             stringResource(R.string.use_tailscale),
@@ -61,6 +68,12 @@ fun TailscaleScreen(access: SettingsAccess, onBack: (() -> Unit)?) {
             }
         ) { Text(stringResource(R.string.tailscale_hostname)) }
         status.address?.takeIf { running }?.let { AddressRow(it) }
+        ListItem(
+            supportingContent = { Text(ports.ifEmpty { stringResource(R.string.tailscale_serve_none) }) },
+            trailingContent = {
+                TooltipIconButton(R.drawable.ic_edit, stringResource(R.string.edit), { editingPorts = true })
+            }
+        ) { Text(stringResource(R.string.tailscale_serve)) }
 
         SectionTitle(stringResource(R.string.tailscale_routing))
         SwitchRow(
@@ -94,6 +107,13 @@ fun TailscaleScreen(access: SettingsAccess, onBack: (() -> Unit)?) {
             hostname = settings.tailscaleHostname,
             onSave = { hostname -> access.update { it.copy(tailscaleHostname = hostname) } },
             onDismiss = { editingHostname = false }
+        )
+    }
+    if (editingPorts) {
+        ServeDialog(
+            ports = ports,
+            onSave = { served -> access.update { it.copy(tailscaleServe = served) } },
+            onDismiss = { editingPorts = false }
         )
     }
 }
@@ -206,6 +226,36 @@ private fun HostnameDialog(hostname: String, onSave: (String) -> Unit, onDismiss
                         stringResource(R.string.tailscale_hostname_invalid)
                     }
                 )
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun ServeDialog(ports: String, onSave: (List<ServedPort>) -> Unit, onDismiss: () -> Unit) {
+    var value by rememberSaveable { mutableStateOf(ports) }
+    val typed = parseServedPorts(value)
+    FormDialog(
+        title = stringResource(R.string.tailscale_serve),
+        confirmLabel = stringResource(R.string.save),
+        onConfirm = {
+            if (typed != null) {
+                onSave(typed)
+                onDismiss()
+            }
+        },
+        onDismiss = onDismiss
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { value = it },
+            singleLine = true,
+            isError = typed == null,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+            supportingText = {
+                val help = if (typed == null) R.string.tailscale_serve_invalid else R.string.tailscale_serve_help
+                Text(stringResource(help))
             },
             modifier = Modifier.fillMaxWidth()
         )

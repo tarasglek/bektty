@@ -1,6 +1,7 @@
 package com.bekti.bektty.session
 
 import com.bekti.bektty.data.PortForward
+import com.bekti.bektty.data.ServedPort
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -71,6 +72,27 @@ class PortsTest {
         assertNull(parsePortForward(":5432"))
         assertNull(parsePortForward("db internal:5432"))
         assertNull(parsePortForward("fd00::5:5432"))
+    }
+
+    @Test fun readsServedPorts() {
+        assertEquals(listOf(ServedPort(22, "localhost", 22)), parseServedPorts(" 22:localhost:22 "))
+        assertEquals(
+            listOf(ServedPort(22, "127.0.0.1", 22), ServedPort(8080, "fd00::5", 80)),
+            parseServedPorts("22:22, 8080:[fd00::5]:80")
+        )
+        assertEquals(emptyList<ServedPort>(), parseServedPorts(""))
+        val text = "22:localhost:22 8080:[fd00::5]:80"
+        assertEquals(text, describeServedPorts(parseServedPorts(text)!!))
+    }
+
+    @Test fun rejectsOtherServedPorts() {
+        assertNull(parseServedPorts("22"))
+        assertNull(parseServedPorts("0:localhost:22"))
+        assertNull(parseServedPorts("22:localhost:"))
+        assertNull(parseServedPorts("22:localhost:22 nonsense"))
+        assertNull(parseServedPorts("80:bad]:80"))
+        assertNull(parseServedPorts("80:[bad:80"))
+        assertNull(parseServedPorts("22:localhost:22 22:localhost:80"))
     }
 
     @Test fun countsEveryLoopbackAddressAsTheServer() {

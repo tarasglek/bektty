@@ -60,3 +60,11 @@ JNIEXPORT jint JNICALL TAILNET(nativeForward)(JNIEnv *env, jobject self, jstring
 JNIEXPORT void JNICALL TAILNET(nativeCloseForward)(JNIEnv *env, jobject self, jint port) {
     bekttyCloseForward(port);
 }
+
+JNIEXPORT jboolean JNICALL TAILNET(nativeServe)(JNIEnv *env, jobject self, jstring ports) {
+    const char *chars = (*env)->GetStringUTFChars(env, ports, NULL);
+    if (chars == NULL) return JNI_FALSE;
+    const int served = bekttyServe((char *)chars);
+    (*env)->ReleaseStringUTFChars(env, ports, chars);
+    return served ? JNI_TRUE : JNI_FALSE;
+}
