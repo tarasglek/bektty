@@ -25,7 +25,8 @@ run `gh attestation verify bektty-0.31.1.apk -R sbekti/bektty`.
 ## What it does
 
 - Connects over SSH, optionally through a jump host, with keys generated on the
-  device, pasted, or imported.
+  device, pasted, or imported. Keys can be post-quantum
+  (`ssh-mldsa44-ed25519`), for servers with an OpenSSH that accepts them.
 - Joins your tailnet by itself, so tailnet hosts work without the Tailscale
   app's VPN.
 - Uses Eternal Terminal, if the server runs it, so a connection survives

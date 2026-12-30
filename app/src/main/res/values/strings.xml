@@ -70,6 +70,8 @@
     <string name="add_key">Add key</string>
     <string name="keys_empty">Add a key to sign in without a password.</string>
     <string name="generate_key">Generate a new key</string>
+    <string name="generate_post_quantum_key">Generate a post-quantum key</string>
+    <string name="generate_key_failed">The key couldn\'t be generated.</string>
     <string name="paste_key">Paste from clipboard</string>
     <string name="import_key">Import from a file</string>
     <string name="field_passphrase">Passphrase</string>
@@ -111,7 +113,7 @@
     <string name="share_log_summary">Includes host names, session details and server errors. Review before sharing.</string>
     <string name="clear_log">Clear log</string>
     <string name="log_size">%1$s on this device</string>
-    <string name="licenses_body">BekTTY is licensed under the Apache License 2.0. It includes the Ghostty terminal library (MIT license), Eternal Terminal, OpenSSL, libsodium, Protocol Buffers, Abseil, Tailscale with wireguard-go, gVisor, and the Go libraries they use (BSD, MIT, and Apache licenses), ConnectBot sshlib, Material Symbols, JetBrains Mono, Caskaydia Cove, Atkynson Mono, Blex Mono, Fira Code, and Iosevka Term Nerd Fonts and Noto Sans Symbols 2 (SIL Open Font License), and the Catppuccin, Dracula, GitHub, Gruvbox, Kanagawa, Nord, One Dark, Rosé Pine, Solarized, and Tokyo Night color schemes.</string>
+    <string name="licenses_body">BekTTY is licensed under the Apache License 2.0. It includes the Ghostty terminal library (MIT license), Eternal Terminal, OpenSSL, libsodium, Protocol Buffers, Abseil, Tailscale with wireguard-go, gVisor, and the Go libraries they use (BSD, MIT, and Apache licenses), ConnectBot sshlib, Bouncy Castle (MIT license), Material Symbols, JetBrains Mono, Caskaydia Cove, Atkynson Mono, Blex Mono, Fira Code, and Iosevka Term Nerd Fonts and Noto Sans Symbols 2 (SIL Open Font License), and the Catppuccin, Dracula, GitHub, Gruvbox, Kanagawa, Nord, One Dark, Rosé Pine, Solarized, and Tokyo Night color schemes.</string>
 
     <!-- Terminal -->
     <string name="new_tab">New tab</string>

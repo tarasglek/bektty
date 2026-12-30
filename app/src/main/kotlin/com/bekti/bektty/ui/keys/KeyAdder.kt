@@ -44,10 +44,12 @@ import com.bekti.bektty.R
 import com.bekti.bektty.data.KeyImport
 import com.bekti.bektty.data.SshKey
 import com.bekti.bektty.data.Vault
+import com.bekti.bektty.diag.Logger
 import com.bekti.bektty.ui.components.MenuItem
 import com.bekti.bektty.ui.components.copyText
 import com.bekti.bektty.ui.components.displayName
 import com.bekti.bektty.ui.components.pasteText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,9 +74,18 @@ class KeyAdder internal constructor(
     /** A key that needs its passphrase before it can be added. */
     internal var locked by mutableStateOf<LockedKey?>(null)
 
-    fun generate() {
+    fun generate(postQuantum: Boolean) {
         scope.launch {
-            onAdded()(vault.generateKey(context.getString(R.string.default_key_name, deviceName())), true)
+            val name = context.getString(R.string.default_key_name, deviceName())
+            val key = try {
+                vault.generateKey(name, postQuantum)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                Logger("keys").warn("generating a key failed", error)
+                return@launch onError()(R.string.generate_key_failed)
+            }
+            onAdded()(key, true)
         }
     }
 
@@ -169,10 +180,11 @@ fun rememberKeyAdder(onAdded: (SshKey, Boolean) -> Unit, onError: (Int) -> Unit)
     return adder
 }
 
-/** The three ways to add a key, as items for a dropdown menu. [close] dismisses the menu. */
+/** The ways to add a key, as items for a dropdown menu. [close] dismisses the menu. */
 @Composable
 fun AddKeyMenuItems(adder: KeyAdder, close: () -> Unit) {
-    MenuItem(R.string.generate_key, R.drawable.ic_key, close, onClick = adder::generate)
+    MenuItem(R.string.generate_key, R.drawable.ic_key, close) { adder.generate(postQuantum = false) }
+    MenuItem(R.string.generate_post_quantum_key, R.drawable.ic_key, close) { adder.generate(postQuantum = true) }
     MenuItem(R.string.paste_key, R.drawable.ic_content_paste, close, onClick = adder::paste)
     MenuItem(R.string.import_key, R.drawable.ic_upload_file, close, onClick = adder::importFile)
 }

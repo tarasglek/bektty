@@ -29,6 +29,13 @@ object KeyCodec {
     }
 
     /**
+     * Generates an ssh-mldsa44-ed25519 key. Signing in with it stays safe while either ML-DSA-44, which is made
+     * to withstand quantum computers, or Ed25519 does. Only recent OpenSSH servers accept it. Throws if the
+     * algorithm is unavailable or fails.
+     */
+    fun generatePostQuantum(): ParsedKey = parse(SshKeys.encodeOpenSshPrivateKey(PostQuantum.generate()))
+
+    /**
      * Parses an OpenSSH or PEM private key. Throws [org.connectbot.sshlib.SshException]
      * if the format is unknown or the passphrase is wrong.
      */

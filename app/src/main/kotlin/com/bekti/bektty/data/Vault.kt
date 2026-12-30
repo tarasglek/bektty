@@ -101,10 +101,11 @@ class Vault(context: Context) : SessionStore {
 
     override suspend fun host(id: String): Host? = data.first().hosts.firstOrNull { it.id == id }
 
-    suspend fun generateKey(name: String): SshKey = addKey(
+    /** Generates a key: ssh-mldsa44-ed25519 when [postQuantum], else Ed25519, the default. */
+    suspend fun generateKey(name: String, postQuantum: Boolean): SshKey = addKey(
         name,
         withContext(Dispatchers.Default) {
-            KeyCodec.generateEd25519()
+            if (postQuantum) KeyCodec.generatePostQuantum() else KeyCodec.generateEd25519()
         }
     )
 

@@ -89,6 +89,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.connectbot.sshlib)
+    implementation(libs.bouncycastle.provider)
     implementation(libs.ktor.io)
     implementation(libs.ktor.websockets)
     debugImplementation(libs.androidx.compose.ui.tooling)
