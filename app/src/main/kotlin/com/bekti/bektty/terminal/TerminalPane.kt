@@ -191,6 +191,38 @@ class TerminalPane(
     /** The screen to draw now: see [drawDelay]. */
     fun frame(): Ghostty.Frame = terminal.frame(live = drawDelay() == 0L)
 
+    /** How many of the [rows] rows above the ones shown the history has. */
+    fun rowsAbove(rows: Int): Int = minOf(rows, history - scrollback, terminal.rows).coerceAtLeast(0)
+
+    /**
+     * Runs [draw] with the view scrolled back by [rows] more rows, whose first [rows] rows are then those
+     * above the ones shown. Not while [drawDelay] holds a frame, which this would replace.
+     */
+    fun above(rows: Int, draw: () -> Unit) {
+        val shown = scrollback
+        terminal.scrollBack(shown + rows)
+        try {
+            draw()
+        } finally {
+            terminal.scrollBack(shown)
+            // The screen again, as it is what a frame held from here on shows.
+            terminal.frame()
+        }
+    }
+
+    /**
+     * The cell at [column] and [row] of a view of [columns] by [rows] cells with [above] more rows of history
+     * over it, clamped to those. tmux resizes a terminal before its new layout reaches the view, so clamps to
+     * the terminal's screen too.
+     */
+    fun cellAt(column: Int, row: Int, columns: Int, rows: Int, above: Int) = Cell(
+        column.coerceIn(0, minOf(columns, terminal.columns) - 1),
+        row.coerceIn(-above, minOf(rows, terminal.rows) - 1) - scrollback
+    )
+
+    /** Whether the program gets the mouse at [cell]. One that tracks the mouse knows its screen, not the history. */
+    fun takesMouse(cell: Cell) = terminal.mouseTracking && scrollback == 0 && cell.row >= 0
+
     private fun append(bytes: ByteArray) {
         // The terminal keeps the same lines in view while scrolled back. The selection moves with its text.
         val scrolled = terminal.write(bytes)

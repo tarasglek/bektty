@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -43,6 +45,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -131,6 +134,7 @@ fun TerminalScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TerminalContent(
     workspace: Workspace,
@@ -413,38 +417,40 @@ private fun TerminalContent(
     KeepScreenOn(settings.keepScreenOn && workspace.status == Status.Connected)
 
     Column(Modifier.fillMaxSize().background(TerminalBackground)) {
-        if (!fullScreen) {
-            TerminalTopBar(
-                workspace = workspace,
-                onBack = onBack,
-                onCloseTab = { confirm = Confirm.CloseTab(it) },
-                menu = TerminalMenuActions(
-                    closePane = { workspace.selected?.let { confirm = Confirm.ClosePane(it, it.focusedId) } },
-                    movePane = { movingIn = workspace.selected },
-                    find = { finding = true },
-                    uploadFile = {
-                        pickFile.launch(arrayOf("*/*"))
-                    },
-                    downloadFile = { downloadDialog = selectedPath() },
-                    portForwarding = { forwarding = true },
-                    fullScreen = { fullScreen = true },
-                    settings = onOpenSettings,
-                    disconnect = {
-                        if (workspace.keepsRunning) workspace.disconnect() else confirm = Confirm.Disconnect
-                    },
-                    detachOthers = workspace::takeOver.takeIf { workspace.keepsRunning },
-                    extraKeys = if (keyboard) {
-                        MenuToggle(settings.extraKeysWithKeyboard) {
-                            onSettings { it.copy(extraKeysWithKeyboard = !it.extraKeysWithKeyboard) }
+        Column(Modifier.reportHeight { covers.bar = it }) {
+            if (!fullScreen) {
+                TerminalTopBar(
+                    workspace = workspace,
+                    onBack = onBack,
+                    onCloseTab = { confirm = Confirm.CloseTab(it) },
+                    menu = TerminalMenuActions(
+                        closePane = { workspace.selected?.let { confirm = Confirm.ClosePane(it, it.focusedId) } },
+                        movePane = { movingIn = workspace.selected },
+                        find = { finding = true },
+                        uploadFile = {
+                            pickFile.launch(arrayOf("*/*"))
+                        },
+                        downloadFile = { downloadDialog = selectedPath() },
+                        portForwarding = { forwarding = true },
+                        fullScreen = { fullScreen = true },
+                        settings = onOpenSettings,
+                        disconnect = {
+                            if (workspace.keepsRunning) workspace.disconnect() else confirm = Confirm.Disconnect
+                        },
+                        detachOthers = workspace::takeOver.takeIf { workspace.keepsRunning },
+                        extraKeys = if (keyboard) {
+                            MenuToggle(settings.extraKeysWithKeyboard) {
+                                onSettings { it.copy(extraKeysWithKeyboard = !it.extraKeysWithKeyboard) }
+                            }
+                        } else {
+                            null
+                        },
+                        keepScreenOn = MenuToggle(settings.keepScreenOn) {
+                            onSettings { it.copy(keepScreenOn = !it.keepScreenOn) }
                         }
-                    } else {
-                        null
-                    },
-                    keepScreenOn = MenuToggle(settings.keepScreenOn) {
-                        onSettings { it.copy(keepScreenOn = !it.keepScreenOn) }
-                    }
+                    )
                 )
-            )
+            }
         }
         val status = workspace.status
         Column(Modifier.reportHeight { covers.above = it }) {
@@ -455,8 +461,11 @@ private fun TerminalContent(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                // Full screen hides a navigation bar at the side too, but its space stays, for the columns.
                 .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                    WindowInsets.safeDrawing.union(WindowInsets.systemBarsIgnoringVisibility)
+                        .only(WindowInsetsSides.Horizontal)
                 )
         ) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -653,6 +662,7 @@ private fun TerminalArea(
         factory = { context ->
             TerminalView(context).apply {
                 onGrid = workspace::resize
+                spare = { covers.spare }
                 onLive = { top, bottom -> live = top to bottom }
                 input.modifiers = modifiers
                 post { requestFocus() }
@@ -714,6 +724,15 @@ private fun Modifier.reserveUntil(shown: Boolean) = layout { measurable, constra
 private class Covers {
     var above = 0
     var below = 0
+
+    /** The title bar's height with the status bar above it, 0 in full screen. */
+    var bar = 0
+
+    /** The title bar's own height when it last showed. */
+    var title: Int? = null
+
+    /** How much taller than usual the terminal's space is, as in full screen. */
+    var spare = 0
 }
 
 private fun Modifier.reportHeight(report: (Int) -> Unit) = layout { measurable, constraints ->
@@ -726,14 +745,24 @@ private fun Modifier.reportHeight(report: (Int) -> Unit) = layout { measurable, 
  * Keeps the terminal's size when the touch keyboard, a banner, or a bar takes some of its space, sliding it
  * up under what is above rather than making it smaller. Each new size makes a program draw its screen
  * again, and one that keeps its output in the history, as coding agents do, prints all of it again.
+ *
+ * Full screen, which hides the title bar and the system bars, makes the view taller but not the
+ * terminal: the view shows history in the [Covers.spare] space.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Modifier.keepSize(covers: Covers, live: () -> Pair<Int, Int>): Modifier {
     // The keyboard's part of the space that the insets padding around the terminal takes.
-    val keyboard = WindowInsets.ime.exclude(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val usualBars = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+    val keyboard = WindowInsets.ime.exclude(bars)
     return clipToBounds().layout { measurable, constraints ->
         val shown = constraints.maxHeight
         val covered = keyboard.getBottom(this) + covers.above + covers.below
+        if (covers.bar > 0) covers.title = covers.bar - bars.getTop(this)
+        val title = covers.title ?: TopAppBarDefaults.TopAppBarExpandedHeight.roundToPx()
+        val usual = title + usualBars.getTop(this) + usualBars.getBottom(this)
+        covers.spare = (usual - covers.bar - bars.getBottom(this)).coerceAtLeast(0)
         val placeable = measurable.measure(constraints.copy(minHeight = shown + covered, maxHeight = shown + covered))
         layout(placeable.width, shown) {
             val (top, bottom) = live()

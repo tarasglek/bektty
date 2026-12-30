@@ -33,6 +33,7 @@ import com.bekti.bektty.R
 import com.bekti.bektty.data.Settings
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -44,6 +45,16 @@ import kotlin.math.roundToInt
 class TerminalView(context: Context) : View(context) {
     /** Called with the grid size, in cells, that fits the view. */
     var onGrid: (columns: Int, rows: Int) -> Unit = { _, _ -> }
+
+    /**
+     * How much of the view's height, in pixels, the grid leaves free at the top, as when full screen makes
+     * the view taller. History shows there, so the grid keeps its size. Read when the view's size changes.
+     */
+    var spare: () -> Int = { 0 }
+    private var spareHeight = 0
+
+    /** The rows that fit above the grid, the top one perhaps cut off. */
+    private val spareRows get() = if (spareHeight == 0) 0 else ceilDiv(spareHeight + inset, cellHeight)
 
     /**
      * Called with the part of the view, in pixels from its top, that matters most when a keyboard covers
@@ -365,8 +376,10 @@ class TerminalView(context: Context) : View(context) {
         this.focusedId = focusedId
         if (isAttachedToWindow) this.panes.values.forEach(::watch)
         // Panes no longer shown let go of their drawings.
-        recordings.entries.removeAll { (id, recording) ->
-            (id !in shown).also { if (it) recording.node.discardDisplayList() }
+        for (drawings in listOf(recordings, recordingsAbove)) {
+            drawings.entries.removeAll { (id, recording) ->
+                (id !in shown).also { if (it) recording.node.discardDisplayList() }
+            }
         }
         invalidate()
     }
@@ -398,20 +411,25 @@ class TerminalView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         removeCallbacks(blink)
         removeCallbacks(drawLater)
-        recordings.values.forEach { it.node.discardDisplayList() }
-        recordings.clear()
+        for (drawings in listOf(recordings, recordingsAbove)) {
+            drawings.values.forEach { it.node.discardDisplayList() }
+            drawings.clear()
+        }
         focused?.focus(false)
         panes.values.forEach(::release)
         toolbar?.finish()
         super.onDetachedFromWindow()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = reportGrid()
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        spareHeight = spare()
+        reportGrid()
+    }
 
     private fun reportGrid() {
         if (width == 0 || height == 0) return
         val columns = ((width - inset * 2) / cellWidth).toInt()
-        val rows = (height - inset * 2) / cellHeight
+        val rows = (height - spareHeight - inset * 2) / cellHeight
         if (columns > 0 && rows > 0) onGrid(columns, rows)
     }
 
@@ -478,16 +496,16 @@ class TerminalView(context: Context) : View(context) {
             val width = rect.columns * cellWidth
             val height = (rect.rows * cellHeight).toFloat()
             val selection = pane.selection
+            val held = pane.drawDelay()
             canvas.withTranslation(left(rect.x), top(rect.y)) {
                 clipRect(0f, 0f, width, height)
                 val focused = leaf.id == focusedId
                 // Only the focused pane's cursor blinks.
                 val cursorOn = blinkOn || !(cursorBlink && focused)
-                val held = pane.drawDelay()
                 if (held > 0) heldFor = minOf(heldFor, held)
                 val look = Look(pane, pane.version, rect.rows, width, focused, cursorOn, painter, held == 0L)
                 val drawn = if (isHardwareAccelerated) {
-                    drawRecorded(this, leaf.id, look, height, layer = split) {
+                    drawRecorded(this, recordings, leaf.id, look, height, layer = split) {
                         painter.draw(it, pane, rect.rows, focused, cursorOn)
                     }
                 } else {
@@ -498,9 +516,10 @@ class TerminalView(context: Context) : View(context) {
                     reportLive(pane, drawn.liveRows, rect)
                 }
                 drawUnfilled(this, pane, width, height)
-                if (hovered?.first === pane) drawUnderline(this, pane, hovered.second.cells, rect.rows)
+                if (hovered?.first === pane) drawUnderline(this, pane, hovered.second.cells, 0 until rect.rows)
                 if (!focused && split) drawRect(0f, 0f, width, height, dimPaint)
             }
+            drawAbove(canvas, leaf, pane, held, hovered?.takeIf { it.first === pane }?.second)
             if (handles && selection != null) drawHandles(canvas, leaf, pane, selection)
         }
         if (panes.values.none { it.selection != null }) {
@@ -515,6 +534,42 @@ class TerminalView(context: Context) : View(context) {
         toolbar?.invalidateContentRect()
         removeCallbacks(drawLater)
         if (heldFor != Long.MAX_VALUE) postDelayed(drawLater, heldFor)
+    }
+
+    /** Draws the history just above a pane at the top of the grid in the [spare] space there. */
+    private fun drawAbove(canvas: Canvas, leaf: SplitTree.Leaf, pane: TerminalPane, held: Long, link: Link?) {
+        val rows = spareRows
+        if (rows == 0 || leaf.rect.y != 0) return
+        val width = leaf.rect.columns * cellWidth
+        val height = (rows * cellHeight).toFloat()
+        val draw = { to: Canvas ->
+            val filled = pane.rowsAbove(rows)
+            if (filled > 0) {
+                to.withTranslation(0f, ((rows - filled) * cellHeight).toFloat()) {
+                    pane.above(filled) { painter.draw(this, pane, filled, focused = false, cursorOn = false) }
+                }
+            }
+        }
+        canvas.withTranslation(left(leaf.rect.x), top(0) - height) {
+            clipRect(0f, 0f, width, height)
+            if (held > 0) {
+                // Stays as last drawn, like the pane below it. Drawn without the GPU, as a screenshot may be, there
+                // is no last drawing, and scrolling back for one would lose the frame held, so it stays empty.
+                val last = recordingsAbove[leaf.id]?.node?.takeIf { it.hasDisplayList() }
+                if (last != null && isHardwareAccelerated) drawRenderNode(last)
+            } else if (isHardwareAccelerated) {
+                val look =
+                    Look(pane, pane.version, rows, width, focused = false, cursorOn = false, painter, live = true)
+                drawRecorded(this, recordingsAbove, leaf.id, look, height, layer = false) {
+                    draw(it)
+                    Drawn.NOTHING
+                }
+            } else {
+                draw(this)
+            }
+            if (link != null) withTranslation(0f, height) { drawUnderline(this, pane, link.cells, -rows until 0) }
+            if (leaf.id != focusedId && leaves.size > 1) drawRect(0f, 0f, width, height, dimPaint)
+        }
     }
 
     /** What a pane's drawing depends on: while it stays the same, the last drawing is shown again. */
@@ -534,20 +589,24 @@ class TerminalView(context: Context) : View(context) {
     // Each shown pane's last drawing, by pane id, so a pane that didn't change isn't drawn again.
     private val recordings = mutableMapOf<String, Recording>()
 
+    // The last drawing of the history above each pane, by pane id too.
+    private val recordingsAbove = mutableMapOf<String, Recording>()
+
     /**
-     * Shows pane [id]'s drawing for [look], made with [draw] when it isn't the one recorded. With [layer], the
+     * Shows pane [id]'s drawing in [drawings] for [look], made with [draw] when it isn't the one recorded. With [layer], the
      * drawing is kept as an image too, so a pane that doesn't change costs next to nothing while its
      * neighbor redraws.
      */
     private fun drawRecorded(
         canvas: Canvas,
+        drawings: MutableMap<String, Recording>,
         id: String,
         look: Look,
         height: Float,
         layer: Boolean,
         draw: (Canvas) -> Drawn
     ): Drawn {
-        val recording = recordings.getOrPut(id) { Recording(RenderNode("pane")) }
+        val recording = drawings.getOrPut(id) { Recording(RenderNode("pane")) }
         val node = recording.node
         node.setUseCompositingLayer(layer, null)
         if (recording.look != look || !node.hasDisplayList()) {
@@ -567,11 +626,11 @@ class TerminalView(context: Context) : View(context) {
     private val drawLater = Runnable(::invalidate)
 
     /** Underlines [cells] of [pane], as iTerm2 underlines the link under the pointer while Cmd is down. */
-    private fun drawUnderline(canvas: Canvas, pane: TerminalPane, cells: Selection, rows: Int) {
+    private fun drawUnderline(canvas: Canvas, pane: TerminalPane, cells: Selection, rows: IntRange) {
         linkPaint.color = scheme.foreground
         for (row in cells.start.row..cells.end.row) {
             val shown = row + pane.scrollback
-            if (shown !in 0 until rows) continue
+            if (shown !in rows) continue
             val first = if (row == cells.start.row) cells.start.column else 0
             val last = if (row == cells.end.row) cells.end.column else pane.terminal.columns - 1
             val y = (shown + 1) * cellHeight - linkPaint.strokeWidth
@@ -632,7 +691,8 @@ class TerminalView(context: Context) : View(context) {
         val radius = HANDLE_RADIUS_DP * density
         val r = bounds(leaf.rect)
         // Handles hang below the text, but stay inside their pane.
-        canvas.withClip(r.left, r.top, r.right, r.bottom + radius * 2) {
+        val top = if (leaf.rect.y == 0) 0f else r.top
+        canvas.withClip(r.left, top, r.right, r.bottom + radius * 2) {
             handleCenter(leaf, pane, selection.start, end = false)?.let { (x, y) ->
                 drawCircle(x, y + radius, radius, handlePaint)
             }
@@ -645,21 +705,28 @@ class TerminalView(context: Context) : View(context) {
     /** The bottom corner of [cell] where its handle hangs, or null when the cell is scrolled out of view. */
     private fun handleCenter(leaf: SplitTree.Leaf, pane: TerminalPane, cell: Cell, end: Boolean): Pair<Float, Float>? {
         val row = cell.row + pane.scrollback
-        if (row !in 0 until leaf.rect.rows) return null
+        if (row !in -rowsAbove(leaf, pane) until leaf.rect.rows) return null
         val column = cell.column + if (end) 1 else 0
         return left(leaf.rect.x + column) to top(leaf.rect.y + row + 1)
     }
 
     private fun left(column: Int) = inset + column * cellWidth
 
-    private fun top(row: Int) = (inset + row * cellHeight).toFloat()
+    private fun top(row: Int) = (spareHeight + inset + row * cellHeight).toFloat()
+
+    /** The grid's row at [y], negative above the grid. */
+    private fun rowAt(y: Float) = floor((y - spareHeight - inset) / cellHeight).toInt()
+
+    /** The rows of history that show above [pane]. */
+    private fun rowsAbove(leaf: SplitTree.Leaf, pane: TerminalPane) =
+        if (leaf.rect.y == 0) pane.rowsAbove(spareRows) else 0
 
     // Hit testing
 
     private fun paneAt(x: Float, y: Float): String? {
         leafAt(x, y)?.let { return it.id }
         val column = ((x - inset) / cellWidth).toInt()
-        val row = ((y - inset) / cellHeight).toInt()
+        val row = rowAt(y)
         return leaves.minByOrNull { leaf ->
             // A tap on a divider or the margin goes to the nearest pane.
             val r = leaf.rect
@@ -668,21 +735,16 @@ class TerminalView(context: Context) : View(context) {
     }
 
     /** The pane under a point, if any. */
-    private fun leafAt(x: Float, y: Float): SplitTree.Leaf? = leaves.firstOrNull { bounds(it.rect).contains(x, y) }
+    private fun leafAt(x: Float, y: Float): SplitTree.Leaf? =
+        leaves.firstOrNull { bounds(it.rect).contains(x, y.coerceAtLeast(top(0))) }
 
-    /**
-     * The cell of pane [paneId] under a point, clamped to the pane. tmux resizes a pane's terminal
-     * before the new layout reaches this view, so clamp to the terminal's screen too.
-     */
+    /** The cell of pane [paneId] under a point, clamped to the pane and the history above it. */
     private fun cellAt(paneId: String, x: Float, y: Float): Cell? {
         val leaf = leaves.firstOrNull { it.id == paneId } ?: return null
         val pane = panes[paneId] ?: return null
         val r = leaf.rect
-        val columns = minOf(r.columns, pane.terminal.columns)
-        val rows = minOf(r.rows, pane.terminal.rows)
         val column = ((x - inset) / cellWidth).toInt() - r.x
-        val row = ((y - inset) / cellHeight).toInt() - r.y
-        return Cell(column.coerceIn(0, columns - 1), row.coerceIn(0, rows - 1) - pane.scrollback)
+        return pane.cellAt(column, rowAt(y) - r.y, r.columns, r.rows, rowsAbove(leaf, pane))
     }
 
     /** The divider within [slop] pixels of a point. */
@@ -780,7 +842,7 @@ class TerminalView(context: Context) : View(context) {
                 val position = if (current.group.horizontal) {
                     ((x - inset) / cellWidth).toInt() - child.rect.x
                 } else {
-                    ((y - inset) / cellHeight).toInt() - child.rect.y
+                    rowAt(y) - child.rect.y
                 }
                 current.size = position.coerceIn(MIN_PANE, total - MIN_PANE)
                 invalidate()
@@ -891,16 +953,16 @@ class TerminalView(context: Context) : View(context) {
         when (current) {
             is Drag.Mouse -> {
                 val pane = panes[current.paneId] ?: return true
-                val cell = cellAt(current.paneId, x, y) ?: return true
+                val under = cellAt(current.paneId, x, y) ?: return true
                 when (event.actionMasked) {
-                    MotionEvent.ACTION_MOVE -> pane.mouse(
-                        Ghostty.Mouse.MOTION,
-                        Ghostty.Mouse.LEFT,
-                        cell,
-                        pressed = true
-                    )
+                    // The program doesn't know the history above its screen.
+                    MotionEvent.ACTION_MOVE -> if (under.row >= 0) {
+                        pane.mouse(Ghostty.Mouse.MOTION, Ghostty.Mouse.LEFT, under, pressed = true)
+                    }
 
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        // It does wait for the button, so letting go up there counts on its first row.
+                        val cell = under.copy(row = under.row.coerceAtLeast(0))
                         pane.mouse(Ghostty.Mouse.RELEASE, Ghostty.Mouse.LEFT, cell, pressed = false)
                         drag = null
                     }
@@ -932,9 +994,7 @@ class TerminalView(context: Context) : View(context) {
             return Drag.Pane(paneId, x, y, pane.terminal.linkAt(cell)?.url, moved = false)
         }
         // Shift selects even in programs that track the mouse, as in other terminals.
-        if (pane.terminal.mouseTracking && pane.scrollback == 0 &&
-            event.metaState and KeyEvent.META_SHIFT_ON == 0
-        ) {
+        if (pane.takesMouse(cell) && event.metaState and KeyEvent.META_SHIFT_ON == 0) {
             clearSelection()
             pane.mouse(Ghostty.Mouse.PRESS, Ghostty.Mouse.LEFT, cell, pressed = true)
             return Drag.Mouse(paneId)
@@ -1036,17 +1096,16 @@ class TerminalView(context: Context) : View(context) {
      * events, and full-screen programs without it get arrow keys, as in other terminals.
      */
     private fun scroll(pane: TerminalPane, rows: Int, x: Float, y: Float) {
-        val terminal = pane.terminal
+        val cell = cellAt(pane.id, x, y) ?: return
         // One report per row, at most 32 at a time as in iTerm2, sent together.
         val steps = abs(rows).coerceAtMost(MAX_WHEEL_REPORTS)
         when {
-            pane.scrollback == 0 && terminal.mouseTracking -> {
-                val cell = cellAt(pane.id, x, y) ?: return
+            pane.takesMouse(cell) -> {
                 val button = if (rows < 0) Ghostty.Mouse.WHEEL_UP else Ghostty.Mouse.WHEEL_DOWN
                 pane.batched { repeat(steps) { pane.mouse(Ghostty.Mouse.PRESS, button, cell, pressed = false) } }
             }
 
-            pane.scrollback == 0 && terminal.alternateScreen -> {
+            pane.scrollback == 0 && pane.terminal.alternateScreen -> {
                 val key = if (rows < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
                 pane.batched { repeat(steps) { pane.key(key, 0) } }
             }
@@ -1161,8 +1220,9 @@ class TerminalView(context: Context) : View(context) {
         val selection = pane.selection ?: return null
         val leaf = leaves.firstOrNull { it.id == pane.id } ?: return null
         val r = leaf.rect
-        val first = (selection.start.row + pane.scrollback).coerceIn(0, r.rows - 1)
-        val last = (selection.end.row + pane.scrollback).coerceIn(0, r.rows - 1)
+        val above = rowsAbove(leaf, pane)
+        val first = (selection.start.row + pane.scrollback).coerceIn(-above, r.rows - 1)
+        val last = (selection.end.row + pane.scrollback).coerceIn(-above, r.rows - 1)
         val single = selection.start.row == selection.end.row
         return RectF(
             left(r.x + if (single) selection.start.column else 0),
@@ -1265,7 +1325,8 @@ class TerminalView(context: Context) : View(context) {
         val pane = focused ?: return
         val terminal = pane.terminal
         val top = -pane.scrollback
-        info.text = terminal.text(Selection(Cell(0, top), Cell(terminal.columns - 1, top + terminal.rows - 1)))
+        val above = leaves.firstOrNull { it.id == pane.id }?.let { rowsAbove(it, pane) } ?: 0
+        info.text = terminal.text(Selection(Cell(0, top - above), Cell(terminal.columns - 1, top + terminal.rows - 1)))
     }
 
     companion object {
@@ -1292,6 +1353,8 @@ class TerminalView(context: Context) : View(context) {
         private const val OPEN = 3
     }
 }
+
+private fun ceilDiv(a: Int, b: Int) = (a + b - 1) / b
 
 /** True when a hardware keyboard is attached and open. */
 internal fun Configuration.hasHardwareKeyboard(): Boolean =

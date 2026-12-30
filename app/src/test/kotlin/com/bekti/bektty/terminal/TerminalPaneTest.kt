@@ -70,6 +70,50 @@ class TerminalPaneTest {
         assertEquals(9..9, live())
     }
 
+    @Test fun showsTheRowsAboveTheScreenWithoutMovingIt() {
+        fun first(rows: Int): String {
+            var text = ""
+            pane.above(rows) {
+                val frame = pane.frame()
+                text = (0 until 2).joinToString("") { Character.toString(frame.codepoint(it, 0)) }
+            }
+            return text
+        }
+        pane.receive((10..19).joinToString("\r\n").toByteArray())
+        assertEquals(7, pane.history)
+        assertEquals(2, pane.rowsAbove(2))
+        assertEquals(3, pane.rowsAbove(9))
+        assertEquals("15", first(2))
+        assertEquals(0, pane.scrollback)
+        assertEquals('7'.code, pane.frame().codepoint(1, 0))
+        pane.scrollBy(6)
+        assertEquals(1, pane.rowsAbove(2))
+        assertEquals("10", first(1))
+        assertEquals(6, pane.scrollback)
+        // A program's unfinished frame shows the screen, not the rows above it.
+        pane.scrollBy(-6)
+        first(2)
+        pane.receive("\u001b[?2026h\r\n20".toByteArray())
+        assertEquals('7'.code, pane.frame().codepoint(1, 0))
+    }
+
+    @Test fun keepsTheMouseToTheProgramsScreen() {
+        fun cell(row: Int) = pane.cellAt(column = 1, row, columns = 20, rows = 3, above = pane.rowsAbove(2))
+        pane.receive((10..19).joinToString("\r\n").toByteArray())
+        assertFalse(pane.takesMouse(cell(0)))
+        pane.receive("\u001b[?1000h".toByteArray())
+        assertTrue(pane.takesMouse(cell(0)))
+        // The history above the screen is for selecting and following links here.
+        assertEquals(Cell(1, -2), cell(-2))
+        assertEquals("15", pane.terminal.wordAt(cell(-2))?.let(pane.terminal::text))
+        assertFalse(pane.takesMouse(cell(-1)))
+        // Nothing shows above the oldest line, or below the last.
+        assertEquals(Cell(1, -2), cell(-9))
+        assertEquals(Cell(1, 2), cell(9))
+        pane.scrollBy(1)
+        assertFalse(pane.takesMouse(cell(0)))
+    }
+
     @Test fun loadsTheScreenHistoryAndModesFromARexSnapshot() = runTest {
         pane.applyCursor(Ghostty.Cursor.Bar)
         pane.receive("old".toByteArray())
