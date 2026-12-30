@@ -56,5 +56,8 @@ class TerminalInputTest {
         input.modifiers.ctrl = StickyModifiers.State.Locked
         runBlocking { input.play(KeySequence.parse("c, d")) }
         assertEquals(listOf("\u0003", "\u0004"), sent)
+        input.modifiers.clear()
+        runBlocking { input.play(KeySequence.parse("c")) }
+        assertEquals("c", sent.last())
     }
 }

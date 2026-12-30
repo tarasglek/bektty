@@ -179,6 +179,8 @@
     <string name="gesture_pinch">Pinch to resize text</string>
     <string name="gesture_hide_keyboard">Scroll past the bottom to hide the keyboard</string>
     <string name="gesture_hide_keyboard_summary">Drag up at the newest line to put the touch keyboard away.</string>
+    <string name="gesture_back_hides_bars">Go back to hide the bars</string>
+    <string name="gesture_back_hides_bars_summary">Going back hides the touch keyboard, then the title bar and the extra keys, then leaves. Tapping the terminal brings back the keyboard, then the bars.</string>
     <string name="text_size">Text size</string>
     <string name="text_size_value">%1$d sp</string>
     <string name="dim_inactive">Dim inactive panes</string>

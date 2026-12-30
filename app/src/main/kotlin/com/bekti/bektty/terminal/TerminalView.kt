@@ -101,6 +101,13 @@ class TerminalView(context: Context) : View(context) {
 
     var onOpenLink: (String) -> Unit = { context.openLink(it) }
 
+    /** Brings back the bars, for a tap that has nothing else to do. Null while they show. */
+    var onBringBars: (() -> Unit)? = null
+    private val barsReturn = BarsReturn()
+
+    /** Whether the touch keyboard shows. */
+    var keyboardShown by barsReturn::keyboardShown
+
     /** The font. */
     var typeface: Typeface = Typeface.MONOSPACE
         set(value) {
@@ -273,17 +280,31 @@ class TerminalView(context: Context) : View(context) {
                 return true
             }
 
+            // Whether the bars were hidden at the last tap that wasn't the second of two.
+            private var bringing = false
+
             override fun onSingleTapUp(e: MotionEvent): Boolean {
+                bringing = onBringBars != null
                 if (clearSelection()) return true
                 linkUnder(e.x, e.y)?.let { (_, link) ->
                     open(link.url)
                     return true
                 }
+                return tapPane(e)
+            }
+
+            private fun tapPane(e: MotionEvent): Boolean {
                 val paneId = paneAt(e.x, e.y) ?: return false
+                val hardware = resources.configuration.hasHardwareKeyboard()
+                // Find's field can have the input while the pane stays the focused one.
+                val bringBars = onBringBars?.takeIf {
+                    barsReturn.tap(focus = isFocused && paneId == focusedId, hardware)
+                }
                 focus(paneId)
-                if (!resources.configuration.hasHardwareKeyboard()) {
+                if (!hardware) {
                     context.getSystemService(InputMethodManager::class.java).showSoftInput(this@TerminalView, 0)
                 }
+                bringBars?.invoke()
                 return performClick()
             }
 
@@ -300,10 +321,15 @@ class TerminalView(context: Context) : View(context) {
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (bringing) return true
                 if (!doubleTapPaste) return false
                 onPaste()
                 return true
             }
+
+            // Two quick taps to get the keyboard and the bars must not paste, so the second is a tap too.
+            override fun onDoubleTapEvent(e: MotionEvent): Boolean =
+                bringing && (e.actionMasked != MotionEvent.ACTION_UP || tapPane(e))
 
             override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
                 // Two fingers pinch or switch tabs rather than scroll.

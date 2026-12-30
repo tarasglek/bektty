@@ -25,6 +25,12 @@ class StickyModifiers {
         if (alt == State.Once) alt = State.Off
     }
 
+    /** Turns all of them off, as when the keys that show them go. */
+    fun clear() {
+        ctrl = State.Off
+        alt = State.Off
+    }
+
     companion object {
         fun State.next(): State = State.entries[(ordinal + 1) % State.entries.size]
     }

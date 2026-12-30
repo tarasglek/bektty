@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -150,6 +151,7 @@ private fun TerminalContent(
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     var finding by rememberSaveable { mutableStateOf(false) }
     var fullScreen by rememberSaveable { mutableStateOf(false) }
+    val showExtraKeysNow = showExtraKeys && !(fullScreen && settings.backHidesBars)
     var view by remember { mutableStateOf<TerminalView?>(null) }
     val modifiers = remember { StickyModifiers() }
     val covers = remember { Covers() }
@@ -399,10 +401,20 @@ private fun TerminalContent(
 
     KeyboardShortcuts()
 
-    FullScreen(fullScreen) { fullScreen = false }
+    FullScreen(fullScreen)
+    // Back leaves full screen, so touch screens without F11 can, unless taps do that.
+    BackHandler(enabled = fullScreen && !settings.backHidesBars) { fullScreen = false }
+    BackHandler(enabled = settings.backHidesBars && !fullScreen && workspace.started) { fullScreen = true }
     BackHandler(enabled = moving) { movingIn = null }
     val fullScreenHint = stringResource(R.string.full_screen_hint)
-    LaunchedEffect(fullScreen) { if (fullScreen) snackbar.showSnackbar(fullScreenHint) }
+    LaunchedEffect(fullScreen) { if (fullScreen && !settings.backHidesBars) snackbar.showSnackbar(fullScreenHint) }
+    LaunchedEffect(showExtraKeysNow) {
+        if (!showExtraKeysNow) {
+            // A locked Ctrl would change what the user types with nothing on screen to say so.
+            modifiers.clear()
+            panelOpen = false
+        }
+    }
     workspace.inputIssue?.let { issue ->
         val message = when (issue) {
             InputIssue.Uncertain -> stringResource(R.string.input_lost, hostName)
@@ -481,6 +493,7 @@ private fun TerminalContent(
                     onCopy = ::copy,
                     onOpenLink = ::openLink,
                     onFontSize = onFontSize,
+                    onBringBars = { fullScreen = false }.takeIf { fullScreen && settings.backHidesBars },
                     moving = moving,
                     onMoveEnd = { movingIn = null }
                 )
@@ -508,7 +521,7 @@ private fun TerminalContent(
             val tabs = ShortcutTab.entries.filter { it != ShortcutTab.Tmux || !workspace.keepsRunning }
             // Always here, so it reports no height once the panel goes, along with the row or not.
             Column(Modifier.reportHeight { covers.below = it }) {
-                if (panelOpen && showExtraKeys && workspace.started) {
+                if (panelOpen && showExtraKeysNow && workspace.started) {
                     ShortcutPanel(
                         tabs = tabs,
                         selected = panelTab.takeIf { it in tabs } ?: tabs.first(),
@@ -522,9 +535,9 @@ private fun TerminalContent(
                     )
                 }
             }
-            // Takes its space before it shows, so the terminal starts at the size it keeps.
-            if (showExtraKeys) {
-                Box(Modifier.reserveUntil(workspace.started)) {
+            // Always here, so it reports no height once the row goes.
+            Box(Modifier.keyRow(covers, workspace.started, hidden = !showExtraKeysNow)) {
+                if (showExtraKeys) {
                     ExtraKeys(
                         keys = extraKeys,
                         modifiers = modifiers,
@@ -637,6 +650,7 @@ private fun KeyboardShortcuts() {
 private const val PASTE_PREVIEW_LINES = 6
 
 /** The selected tab's panes. Shown before the first tab too, so the shell starts at the right size. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TerminalArea(
     workspace: Workspace,
@@ -650,10 +664,12 @@ private fun TerminalArea(
     onCopy: (String, Boolean) -> Unit,
     onOpenLink: (String) -> Unit,
     onFontSize: (Int) -> Unit,
+    onBringBars: (() -> Unit)?,
     moving: Boolean,
     onMoveEnd: () -> Unit
 ) {
     val tab = workspace.selected
+    val keyboardShown = WindowInsets.isImeVisible
     val scheme = LocalTerminalScheme.current
     val context = LocalContext.current
     val typeface = remember(settings.font) { terminalTypeface(context, settings.font) }
@@ -694,6 +710,8 @@ private fun TerminalArea(
             view.onCopy = onCopy
             view.onOpenLink = onOpenLink
             view.onFontSize = onFontSize
+            view.onBringBars = onBringBars
+            view.keyboardShown = keyboardShown
             view.moving = moving
             view.onMoveEnd = onMoveEnd
             if (tab == null) return@AndroidView
@@ -711,10 +729,14 @@ private fun TerminalArea(
     )
 }
 
-/** Takes the content's space at once, but shows it only when [shown]. */
-private fun Modifier.reserveUntil(shown: Boolean) = layout { measurable, constraints ->
+/**
+ * Lays out the extra keys row: with no height when [hidden], as told to [covers], and otherwise as empty space
+ * until [started], so the terminal starts at the size it keeps.
+ */
+private fun Modifier.keyRow(covers: Covers, started: Boolean, hidden: Boolean) = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    layout(placeable.width, placeable.height) { if (shown) placeable.place(0, 0) }
+    covers.hiddenKeys = if (hidden) placeable.height else 0
+    layout(placeable.width, placeable.height - covers.hiddenKeys) { if (started && !hidden) placeable.place(0, 0) }
 }
 
 /**
@@ -731,6 +753,9 @@ private class Covers {
     /** The title bar's own height when it last showed. */
     var title: Int? = null
 
+    /** The height of the extra keys row while it is hidden, or 0. */
+    var hiddenKeys = 0
+
     /** How much taller than usual the terminal's space is, as in full screen. */
     var spare = 0
 }
@@ -746,7 +771,7 @@ private fun Modifier.reportHeight(report: (Int) -> Unit) = layout { measurable, 
  * up under what is above rather than making it smaller. Each new size makes a program draw its screen
  * again, and one that keeps its output in the history, as coding agents do, prints all of it again.
  *
- * Full screen, which hides the title bar and the system bars, makes the view taller but not the
+ * Full screen, which hides the title bar, the system bars and maybe the extra keys row, makes the view taller but not the
  * terminal: the view shows history in the [Covers.spare] space.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -762,7 +787,7 @@ private fun Modifier.keepSize(covers: Covers, live: () -> Pair<Int, Int>): Modif
         if (covers.bar > 0) covers.title = covers.bar - bars.getTop(this)
         val title = covers.title ?: TopAppBarDefaults.TopAppBarExpandedHeight.roundToPx()
         val usual = title + usualBars.getTop(this) + usualBars.getBottom(this)
-        covers.spare = (usual - covers.bar - bars.getBottom(this)).coerceAtLeast(0)
+        covers.spare = (usual - covers.bar - bars.getBottom(this)).coerceAtLeast(0) + covers.hiddenKeys
         val placeable = measurable.measure(constraints.copy(minHeight = shown + covered, maxHeight = shown + covered))
         layout(placeable.width, shown) {
             val (top, bottom) = live()
@@ -778,12 +803,9 @@ private fun Modifier.keepSize(covers: Covers, live: () -> Pair<Int, Int>): Modif
 internal fun slide(shown: Int, covered: Int, top: Int, bottom: Int): Int =
     (bottom - shown).coerceAtMost(top).coerceIn(0, covered)
 
-/**
- * Hides the system bars while [on], which a swipe from the edge shows for a moment. Back leaves full
- * screen, so touch screens without F11 can.
- */
+/** Hides the system bars while [on], which a swipe from the edge shows for a moment. */
 @Composable
-private fun FullScreen(on: Boolean, onLeave: () -> Unit) {
+private fun FullScreen(on: Boolean) {
     val window = LocalActivity.current?.window
     DisposableEffect(window, on) {
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -793,7 +815,6 @@ private fun FullScreen(on: Boolean, onLeave: () -> Unit) {
         }
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    BackHandler(enabled = on, onBack = onLeave)
 }
 
 /** Keeps the screen awake while [on], as for watching a long build. */

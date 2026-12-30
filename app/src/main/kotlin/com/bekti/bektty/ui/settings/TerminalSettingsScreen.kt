@@ -75,6 +75,11 @@ fun TerminalSettingsScreen(access: SettingsAccess, onBack: (() -> Unit)?) {
             stringResource(R.string.gesture_hide_keyboard_summary),
             settings.scrollHidesKeyboard
         ) { on -> access.update { it.copy(scrollHidesKeyboard = on) } }
+        SwitchRow(
+            stringResource(R.string.gesture_back_hides_bars),
+            stringResource(R.string.gesture_back_hides_bars_summary),
+            settings.backHidesBars
+        ) { on -> access.update { it.copy(backHidesBars = on) } }
 
         SectionTitle(stringResource(R.string.bell))
         SwitchRow(

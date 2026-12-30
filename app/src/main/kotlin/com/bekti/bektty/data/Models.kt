@@ -56,6 +56,11 @@ data class Settings(
     val pinchToZoom: Boolean = true,
     /** Scrolling down past the newest line hides the touch keyboard. */
     val scrollHidesKeyboard: Boolean = true,
+    /**
+     * Back clears the screen a step at a time before it leaves: first the touch keyboard goes, then the title
+     * bar and the extra keys row. Taps bring them back in the same order.
+     */
+    val backHidesBars: Boolean = false,
     /** Keeps the screen awake while a host is connected. */
     val keepScreenOn: Boolean = false,
     val remoteCopy: Boolean = true,
@@ -64,7 +69,7 @@ data class Settings(
     val vibrateOnBell: Boolean = true,
     /** Notifies when a program in a terminal that isn't on screen sends a notification or rings the bell. */
     val notifications: Boolean = true,
-    /** Shows the extra keys row with a hardware keyboard too. It always shows without one. */
+    /** Shows the extra keys row with a hardware keyboard too. Without one, only [backHidesBars] hides it. */
     val extraKeysWithKeyboard: Boolean = false,
     /** The extra keys row: built-in key ids and custom key ids, in order. */
     val extraKeys: List<String> = DEFAULT_EXTRA_KEYS,

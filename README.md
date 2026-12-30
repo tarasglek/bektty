@@ -204,7 +204,12 @@ ports).
 - Swipe sideways with two fingers to switch tabs: left for the next tab.
 - Double-tap to paste, and pinch to resize text.
 
-Settings > Terminal > Gestures can turn each of these off.
+Settings > Terminal > Gestures can turn each of these off. One more is off by
+default: Back can clear the screen a step at a time before it leaves. It first
+hides the touch keyboard, then the title bar and the extra keys. A tap brings
+back the keyboard, and the next tap the bars. While the bars are hidden,
+double-tap doesn't paste. The terminal keeps its size and shows history in the
+freed space.
 
 ## Notifications from agents
 
