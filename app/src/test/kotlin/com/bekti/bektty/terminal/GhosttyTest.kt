@@ -53,6 +53,15 @@ class GhosttyTest {
         wide.close()
     }
 
+    @Test fun tellsWhichRowsMatterMost() {
+        assertEquals(0..0, terminal.frame().liveRows)
+        write("one\r\ntwo\r\nthree\u001b[2;1H")
+        assertEquals(1..2, terminal.frame().liveRows)
+        // A hidden cursor may be anywhere, so only the text counts.
+        write("\u001b[1;1H\u001b[?25l")
+        assertEquals(2..2, terminal.frame().liveRows)
+    }
+
     @Test fun resolvesColorsAndBrightensBoldBasicColors() {
         val ansi = IntArray(16) { 0xFF000000.toInt() or it }
         terminal.setColors(foreground = 0xFFEEEEEE.toInt(), background = 0xFF111111.toInt(), cursor = 0, ansi = ansi)

@@ -240,6 +240,19 @@ class Ghostty private constructor(private val events: Events) : AutoCloseable {
         val cursorRow: Int get() = ints[6]
         val cursor: Cursor get() = Cursor.entries.getOrElse(ints[7]) { Cursor.Block }
 
+        /** The last row with anything on it, or -1 when the screen is empty. */
+        val lastRow: Int by lazy {
+            (rows - 1 downTo 0).firstOrNull { row -> (0 until columns).any { codepoint(it, row) > ' '.code } } ?: -1
+        }
+
+        /** The rows that matter most: from the cursor, when it shows, to the last row with anything on it. */
+        val liveRows: IntRange
+            get() {
+                val cursor = cursorRow.takeIf { cursorColumn >= 0 }
+                val last = maxOf(lastRow, cursor ?: 0)
+                return (cursor ?: last)..last
+            }
+
         private fun at(column: Int, row: Int) = HEADER_INTS + (row * columns + column) * CELL_INTS
 
         fun codepoint(column: Int, row: Int): Int = ints[at(column, row)]

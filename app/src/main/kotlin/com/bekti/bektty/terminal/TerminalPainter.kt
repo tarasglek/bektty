@@ -12,6 +12,13 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 
+/** What a drawing shows: whether the cursor is in view, blinked off or not, and the frame's live rows. */
+class Drawn(val cursorShown: Boolean, val liveRows: IntRange) {
+    companion object {
+        val NOTHING = Drawn(cursorShown = false, liveRows = 0..0)
+    }
+}
+
 /**
  * Draws a terminal's [Ghostty.Frame] on a canvas, a cell for each character, in rows [cellHeight]
  * apart. Holds the font's measurements, so a new one is made when the typeface or text size changes.
@@ -54,9 +61,9 @@ class TerminalPainter(textSize: Int, typeface: Typeface) {
     /**
      * Draws [rows] rows of [pane]'s screen with their top left at the canvas origin, with its selection
      * and find matches. Unless [focused], the cursor is a hollow block. [cursorOn] is false while a
-     * blinking cursor is off. Returns whether the cursor is in view, blinked off or not.
+     * blinking cursor is off. Returns what it drew.
      */
-    fun draw(canvas: Canvas, pane: TerminalPane, rows: Int, focused: Boolean, cursorOn: Boolean): Boolean {
+    fun draw(canvas: Canvas, pane: TerminalPane, rows: Int, focused: Boolean, cursorOn: Boolean): Drawn {
         val frame = pane.frame()
         val columns = frame.columns
         if (colors.size < columns) {
@@ -116,7 +123,8 @@ class TerminalPainter(textSize: Int, typeface: Typeface) {
                 drawCursor(canvas, frame.cursor, focused, cursorColor, cursorAt, if (wide) 2 else 1, top)
             }
         }
-        return frame.cursorColumn >= 0 && frame.cursorRow in 0 until minOf(rows, frame.rows)
+        val cursorShown = frame.cursorColumn >= 0 && frame.cursorRow in 0 until minOf(rows, frame.rows)
+        return Drawn(cursorShown, frame.liveRows)
     }
 
     /** [row]'s code points, as find reads them, in the reused array. */

@@ -298,7 +298,33 @@ class TerminalPane(
             changed()
         }
 
+    // Whether find made the selection, rather than the user.
+    private var found = false
+
+    /** Selects [match], which find went to, and brings it into view. */
+    fun goTo(match: Selection?) {
+        select(match)
+        found = match != null
+        match?.let { reveal(it.start.row) }
+        changed()
+    }
+
+    /**
+     * The rows of the view that matter most when something covers part of it: the match that find went to, or
+     * those of the [screen], its [Ghostty.Frame.liveRows]. Null when the user scrolled to other lines.
+     */
+    fun liveRows(screen: IntRange): IntRange? {
+        val match = selection?.takeIf { found }
+        val rows = when {
+            match != null -> match.start.row + scrollback..match.end.row + scrollback
+            scrollback == 0 -> screen
+            else -> return null
+        }
+        return rows.takeIf { it.first in 0 until terminal.rows }
+    }
+
     fun select(selection: Selection?) {
+        found = false
         if (selection == this.selection) return
         this.selection = selection
         changed()
@@ -332,7 +358,7 @@ class TerminalPane(
     }
 
     /** Scrolls so that [row] is in view, near the middle. */
-    fun reveal(row: Int) {
+    private fun reveal(row: Int) {
         if (row >= -scrollback && row < -scrollback + terminal.rows) return
         terminal.scrollBack(terminal.rows / 2 - row)
         changed()

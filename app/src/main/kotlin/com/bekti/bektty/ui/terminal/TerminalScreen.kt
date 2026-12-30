@@ -20,11 +20,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
@@ -50,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -142,6 +148,7 @@ private fun TerminalContent(
     var fullScreen by rememberSaveable { mutableStateOf(false) }
     var view by remember { mutableStateOf<TerminalView?>(null) }
     val modifiers = remember { StickyModifiers() }
+    val covers = remember { Covers() }
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     var panelTab by rememberSaveable { mutableStateOf(ShortcutTab.ClaudeCode) }
     val extraKeys = remember(settings.extraKeys, settings.customKeys) {
@@ -440,8 +447,10 @@ private fun TerminalContent(
             )
         }
         val status = workspace.status
-        if (workspace.started) StatusBanner(workspace, status)
-        if (finding && workspace.started) FindBar(workspace.selected?.focused, ::shortcutKey, ::closeFind)
+        Column(Modifier.reportHeight { covers.above = it }) {
+            if (workspace.started) StatusBanner(workspace, status)
+            if (finding && workspace.started) FindBar(workspace.selected?.focused, ::shortcutKey, ::closeFind)
+        }
         Column(
             Modifier
                 .weight(1f)
@@ -454,6 +463,7 @@ private fun TerminalContent(
                 TerminalArea(
                     workspace = workspace,
                     settings = settings,
+                    covers = covers,
                     modifiers = modifiers,
                     onView = { view = it },
                     onShortcut = ::shortcutKey,
@@ -485,11 +495,11 @@ private fun TerminalContent(
                 if (!workspace.started) StartingUp(workspace, status)
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { TransferSnackbar(it) }
             }
-            // Takes its space before it shows, so the terminal starts at the size it keeps.
-            if (showExtraKeys) {
-                // tmux's own keys aren't needed when its windows are tabs here.
-                val tabs = ShortcutTab.entries.filter { it != ShortcutTab.Tmux || !workspace.keepsRunning }
-                if (panelOpen && workspace.started) {
+            // tmux's own keys aren't needed when its windows are tabs here.
+            val tabs = ShortcutTab.entries.filter { it != ShortcutTab.Tmux || !workspace.keepsRunning }
+            // Always here, so it reports no height once the panel goes, along with the row or not.
+            Column(Modifier.reportHeight { covers.below = it }) {
+                if (panelOpen && showExtraKeys && workspace.started) {
                     ShortcutPanel(
                         tabs = tabs,
                         selected = panelTab.takeIf { it in tabs } ?: tabs.first(),
@@ -502,6 +512,9 @@ private fun TerminalContent(
                         }
                     )
                 }
+            }
+            // Takes its space before it shows, so the terminal starts at the size it keeps.
+            if (showExtraKeys) {
                 Box(Modifier.reserveUntil(workspace.started)) {
                     ExtraKeys(
                         keys = extraKeys,
@@ -619,6 +632,7 @@ private const val PASTE_PREVIEW_LINES = 6
 private fun TerminalArea(
     workspace: Workspace,
     settings: Settings,
+    covers: Covers,
     modifiers: StickyModifiers,
     onView: (TerminalView) -> Unit,
     onShortcut: (KeyEvent) -> Boolean,
@@ -634,10 +648,12 @@ private fun TerminalArea(
     val scheme = LocalTerminalScheme.current
     val context = LocalContext.current
     val typeface = remember(settings.font) { terminalTypeface(context, settings.font) }
+    var live by remember { mutableStateOf(0 to 0) }
     AndroidView(
         factory = { context ->
             TerminalView(context).apply {
                 onGrid = workspace::resize
+                onLive = { top, bottom -> live = top to bottom }
                 input.modifiers = modifiers
                 post { requestFocus() }
                 onView(this)
@@ -681,7 +697,7 @@ private fun TerminalArea(
             }
             view.show(tab.tree, tab.panes, tab.focusedId)
         },
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize().keepSize(covers) { live }
     )
 }
 
@@ -690,6 +706,48 @@ private fun Modifier.reserveUntil(shown: Boolean) = layout { measurable, constra
     val placeable = measurable.measure(constraints)
     layout(placeable.width, placeable.height) { if (shown) placeable.place(0, 0) }
 }
+
+/**
+ * The heights of what comes and goes around the terminal, besides the keyboard. Not state: a column measures
+ * these before the terminal, which gets the rest of the height, so each is current when [keepSize] reads it.
+ */
+private class Covers {
+    var above = 0
+    var below = 0
+}
+
+private fun Modifier.reportHeight(report: (Int) -> Unit) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    report(placeable.height)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/**
+ * Keeps the terminal's size when the touch keyboard, a banner, or a bar takes some of its space, sliding it
+ * up under what is above rather than making it smaller. Each new size makes a program draw its screen
+ * again, and one that keeps its output in the history, as coding agents do, prints all of it again.
+ */
+@Composable
+private fun Modifier.keepSize(covers: Covers, live: () -> Pair<Int, Int>): Modifier {
+    // The keyboard's part of the space that the insets padding around the terminal takes.
+    val keyboard = WindowInsets.ime.exclude(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+    return clipToBounds().layout { measurable, constraints ->
+        val shown = constraints.maxHeight
+        val covered = keyboard.getBottom(this) + covers.above + covers.below
+        val placeable = measurable.measure(constraints.copy(minHeight = shown + covered, maxHeight = shown + covered))
+        layout(placeable.width, shown) {
+            val (top, bottom) = live()
+            placeable.place(0, -slide(shown, covered, top, bottom))
+        }
+    }
+}
+
+/**
+ * How far up to slide a terminal with [covered] of its height out of view and [shown] in view, so that
+ * its last line, ending at [bottom], shows, but never so far that its cursor, at [top], doesn't.
+ */
+internal fun slide(shown: Int, covered: Int, top: Int, bottom: Int): Int =
+    (bottom - shown).coerceAtMost(top).coerceIn(0, covered)
 
 /**
  * Hides the system bars while [on], which a swipe from the edge shows for a moment. Back leaves full

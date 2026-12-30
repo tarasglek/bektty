@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,6 +46,28 @@ class TerminalPaneTest {
         assertTrue(pane.terminal.residentBytes < before / 2)
         assertEquals(1, outputs)
         assertEquals("history", row(-pane.history))
+    }
+
+    @Test fun keepsTheMatchThatFindWentToInSight() {
+        fun live() = pane.liveRows(pane.frame().liveRows)
+        fun find(text: String) = pane.goTo(pane.terminal.find(text).single())
+        pane.resize(20, 10)
+        pane.receive((10..39).joinToString("\r\n").toByteArray())
+        assertEquals(9..9, live())
+        // The first and last rows of the screen, either of which a keyboard may push out of view.
+        find("30")
+        assertEquals(0..0, live())
+        find("39")
+        assertEquals(9..9, live())
+        find("12")
+        assertEquals(20, pane.scrollback)
+        assertEquals(2..2, live())
+        pane.scrollBy(-10)
+        assertNull(live())
+        // What the user selects is in sight already, so it doesn't move the view.
+        pane.scrollBy(-10)
+        pane.select(Selection(Cell(0, 3), Cell(1, 3)))
+        assertEquals(9..9, live())
     }
 
     @Test fun loadsTheScreenHistoryAndModesFromARexSnapshot() = runTest {

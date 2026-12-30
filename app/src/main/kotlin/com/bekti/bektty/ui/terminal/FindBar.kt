@@ -62,8 +62,7 @@ internal fun FindBar(pane: TerminalPane?, onShortcut: (KeyEvent) -> Boolean, onC
         } else {
             matches.firstOrNull { from != null && it.start > from } ?: matches.firstOrNull()
         }
-        pane.select(match)
-        match?.let { pane.reveal(it.start.row) }
+        pane.goTo(match)
         position = matches.indexOf(match) + 1 to matches.size
     }
 

@@ -45,6 +45,12 @@ class TerminalView(context: Context) : View(context) {
     /** Called with the grid size, in cells, that fits the view. */
     var onGrid: (columns: Int, rows: Int) -> Unit = { _, _ -> }
 
+    /**
+     * Called with the part of the view, in pixels from its top, that matters most when a keyboard covers
+     * some of it: the focused pane's [TerminalPane.liveRows].
+     */
+    var onLive: (top: Int, bottom: Int) -> Unit = { _, _ -> }
+
     /** Called when the user taps or clicks a pane. */
     var onFocusPane: (String) -> Unit = {}
 
@@ -409,6 +415,23 @@ class TerminalView(context: Context) : View(context) {
         if (columns > 0 && rows > 0) onGrid(columns, rows)
     }
 
+    private var live = 0 to 0
+
+    // The rows that [live] covers, and the pane they are in.
+    private var liveRows = 0..0
+    private var livePane: TerminalPane? = null
+
+    private fun reportLive(pane: TerminalPane, screen: IntRange, rect: CellRect) {
+        // Scrolling a pane leaves the view where it was for that pane, but not where another one had it.
+        liveRows = pane.liveRows(screen) ?: if (pane === livePane) liveRows else 0..0
+        livePane = pane
+        val now = top(rect.y + liveRows.first).toInt() to top(rect.y + liveRows.last + 1).toInt() + inset
+        if (now == live) return
+        live = now
+        // Not while drawing: this moves the view.
+        post { onLive(live.first, live.second) }
+    }
+
     /**
      * Shades the part of the view beyond the panes. With tmux, another client can make the window
      * smaller than this view, and the shading shows its edge, as iTerm2 does.
@@ -462,15 +485,18 @@ class TerminalView(context: Context) : View(context) {
                 val cursorOn = blinkOn || !(cursorBlink && focused)
                 val held = pane.drawDelay()
                 if (held > 0) heldFor = minOf(heldFor, held)
-                val cursorShown = if (isHardwareAccelerated) {
-                    val look = Look(pane, pane.version, rect.rows, width, focused, cursorOn, painter, held == 0L)
+                val look = Look(pane, pane.version, rect.rows, width, focused, cursorOn, painter, held == 0L)
+                val drawn = if (isHardwareAccelerated) {
                     drawRecorded(this, leaf.id, look, height, layer = split) {
                         painter.draw(it, pane, rect.rows, focused, cursorOn)
                     }
                 } else {
                     painter.draw(this, pane, rect.rows, focused, cursorOn)
                 }
-                if (focused) focusedCursorShown(cursorShown)
+                if (focused) {
+                    focusedCursorShown(drawn.cursorShown)
+                    reportLive(pane, drawn.liveRows, rect)
+                }
                 drawUnfilled(this, pane, width, height)
                 if (hovered?.first === pane) drawUnderline(this, pane, hovered.second.cells, rect.rows)
                 if (!focused && split) drawRect(0f, 0f, width, height, dimPaint)
@@ -503,7 +529,7 @@ class TerminalView(context: Context) : View(context) {
         val live: Boolean
     )
 
-    private class Recording(val node: RenderNode, var look: Look? = null, var cursorShown: Boolean = false)
+    private class Recording(val node: RenderNode, var look: Look? = null, var drawn: Drawn = Drawn.NOTHING)
 
     // Each shown pane's last drawing, by pane id, so a pane that didn't change isn't drawn again.
     private val recordings = mutableMapOf<String, Recording>()
@@ -519,8 +545,8 @@ class TerminalView(context: Context) : View(context) {
         look: Look,
         height: Float,
         layer: Boolean,
-        draw: (Canvas) -> Boolean
-    ): Boolean {
+        draw: (Canvas) -> Drawn
+    ): Drawn {
         val recording = recordings.getOrPut(id) { Recording(RenderNode("pane")) }
         val node = recording.node
         node.setUseCompositingLayer(layer, null)
@@ -528,14 +554,14 @@ class TerminalView(context: Context) : View(context) {
             node.setPosition(0, 0, ceil(look.width).toInt(), ceil(height).toInt())
             val recorder = node.beginRecording()
             try {
-                recording.cursorShown = draw(recorder)
+                recording.drawn = draw(recorder)
             } finally {
                 node.endRecording()
             }
             recording.look = look
         }
         canvas.drawRenderNode(node)
-        return recording.cursorShown
+        return recording.drawn
     }
 
     private val drawLater = Runnable(::invalidate)
