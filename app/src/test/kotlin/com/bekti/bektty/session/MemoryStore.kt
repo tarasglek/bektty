@@ -10,6 +10,7 @@ import com.bekti.bektty.data.SshKey
 /** A [SessionStore] in memory, holding [hosts] and what workspaces save. */
 internal class MemoryStore(vararg hosts: Host) : SessionStore {
     private val hosts = hosts.associateBy { it.id }.toMutableMap()
+    private val knownHosts = mutableMapOf<String, KnownHost>()
     val workspaces = mutableMapOf<String, SavedWorkspace>()
 
     override suspend fun host(id: String) = hosts[id]
@@ -26,9 +27,11 @@ internal class MemoryStore(vararg hosts: Host) : SessionStore {
 
     override suspend fun privateKey(id: String): String? = null
 
-    override suspend fun knownHost(address: String, port: Int): KnownHost? = null
+    override suspend fun knownHost(address: String, port: Int): KnownHost? = knownHosts["$address:$port"]
 
-    override suspend fun trustHost(host: KnownHost) = Unit
+    override suspend fun trustHost(host: KnownHost) {
+        knownHosts[host.endpoint] = host
+    }
 
     override suspend fun saveWorkspace(saved: SavedWorkspace, passkeys: Map<String, String>) {
         workspaces[saved.hostId] = saved

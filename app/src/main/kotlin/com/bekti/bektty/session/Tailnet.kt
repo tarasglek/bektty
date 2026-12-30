@@ -43,7 +43,7 @@ object Tailnet {
     private lateinit var connectivity: ConnectivityManager
 
     // Completes once the setting is read and the node started if it is on, for connections at launch.
-    private val ready = CompletableDeferred<Unit>()
+    internal val ready = CompletableDeferred<Unit>()
 
     // The loopback ports open now. Stopping the node closes them all.
     private val forwards = MutableStateFlow(emptySet<Int>())

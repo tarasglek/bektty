@@ -283,6 +283,7 @@ internal class Connector(
     /** Answers the server's questions. A single hidden question gets [password] when there is one. */
     private suspend fun signInInteractively(client: SshClient, password: String?) {
         var unused = password
+        var dismissed = false
         val callback = object : KeyboardInteractiveCallback {
             override suspend fun onInfoRequest(
                 name: String,
@@ -305,12 +306,18 @@ internal class Connector(
                                 Question(it.text, it.echo)
                             }
                         )
-                    ) ?: throw ConnectFailure(Reason.Canceled)
+                    ) ?: run {
+                        dismissed = true
+                        throw ConnectFailure(Reason.Canceled)
+                    }
                 }
                 respond(answers)
             }
         }
-        when (val result = client.authenticateKeyboardInteractive(host.username, callback)) {
+        val result = client.authenticateKeyboardInteractive(host.username, callback)
+        // sshlib reports what the callback throws as an error of its own.
+        if (dismissed) throw ConnectFailure(Reason.Canceled)
+        when (result) {
             is AuthResult.Success -> if (password != null) typedPassword = password
             is AuthResult.Error -> throw ConnectFailure(Reason.Other, result.message)
             else -> throw ConnectFailure(Reason.SignInRejected)
