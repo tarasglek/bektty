@@ -219,6 +219,7 @@ internal class Connector(
 
                 is ConnectResult.ProtocolError -> throw ConnectFailure(Reason.Other, result.message)
             }
+            client.connectionInfo?.let { log.info("${host.displayName} key exchange: ${it.kexAlgorithm}") }
             signIn(client)
             agent?.let(client::enableAgentForwarding)
             if (via != null) synchronized(jumps) { jumps[client] = via }
