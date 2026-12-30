@@ -42,15 +42,15 @@ import com.bekti.bektty.R
 import com.bekti.bektty.data.Settings
 import com.bekti.bektty.terminal.TerminalScheme
 import com.bekti.bektty.terminal.TerminalView
+import com.bekti.bektty.terminal.resource
 import com.bekti.bektty.ui.components.ChoiceRow
 import kotlin.math.roundToInt
 
-private val JetBrainsMono = FontFamily(Font(R.font.jetbrains_mono))
-
-private fun Settings.TerminalFont.family(): FontFamily = when (this) {
-    Settings.TerminalFont.JetBrainsMono -> JetBrainsMono
-    Settings.TerminalFont.System -> FontFamily.Monospace
+private val FAMILIES = Settings.TerminalFont.entries.associateWith { font ->
+    font.resource()?.let { FontFamily(Font(it)) } ?: FontFamily.Monospace
 }
+
+private fun Settings.TerminalFont.family(): FontFamily = FAMILIES.getValue(this)
 
 /** The app's theme, and how terminals look: colors, font, text size, and dimming. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,7 +87,7 @@ fun AppearanceScreen(access: SettingsAccess, onBack: (() -> Unit)?) {
             val selected = settings.font == font
             ListItem(
                 leadingContent = { RadioButton(selected = selected, onClick = null) },
-                supportingContent = { Text("~/src $ claude", fontFamily = font.family()) },
+                supportingContent = { Text(FONT_SAMPLE, fontFamily = font.family()) },
                 modifier = Modifier.selectable(selected = selected, role = Role.RadioButton) {
                     access.update { it.copy(font = font) }
                 }
@@ -206,8 +206,17 @@ private fun Settings.CursorStyle.label(): Int = when (this) {
 
 private fun Settings.TerminalFont.label(): Int = when (this) {
     Settings.TerminalFont.JetBrainsMono -> R.string.font_jetbrains_mono
+    Settings.TerminalFont.JetBrainsMonoMedium -> R.string.font_jetbrains_mono_medium
+    Settings.TerminalFont.CascadiaCode -> R.string.font_caskaydia_cove
+    Settings.TerminalFont.AtkinsonMono -> R.string.font_atkynson_mono_medium
+    Settings.TerminalFont.PlexMono -> R.string.font_blex_mono_medium
+    Settings.TerminalFont.FiraCode -> R.string.font_fira_code_medium
+    Settings.TerminalFont.IosevkaTerm -> R.string.font_iosevka_term_semibold
     Settings.TerminalFont.System -> R.string.font_system
 }
+
+/** Letters that look alike, and the arrow and branch of a Powerline prompt, which not every font has. */
+private const val FONT_SAMPLE = "~/src \uE0B0 \uE0A0 main \$ Il1| 0O => {}"
 
 private const val RED = 1
 private const val GREEN = 2

@@ -111,7 +111,7 @@
     <string name="share_log_summary">Includes host names, session details and server errors. Review before sharing.</string>
     <string name="clear_log">Clear log</string>
     <string name="log_size">%1$s on this device</string>
-    <string name="licenses_body">BekTTY is licensed under the Apache License 2.0. It includes the Ghostty terminal library (MIT license), Eternal Terminal, OpenSSL, libsodium, Protocol Buffers, Abseil, Tailscale with wireguard-go, gVisor, and the Go libraries they use (BSD, MIT, and Apache licenses), ConnectBot sshlib, Material Symbols, JetBrains Mono Nerd Font and Noto Sans Symbols 2 (SIL Open Font License), and the Catppuccin, Dracula, GitHub, Gruvbox, Kanagawa, Nord, One Dark, Rosé Pine, Solarized, and Tokyo Night color schemes.</string>
+    <string name="licenses_body">BekTTY is licensed under the Apache License 2.0. It includes the Ghostty terminal library (MIT license), Eternal Terminal, OpenSSL, libsodium, Protocol Buffers, Abseil, Tailscale with wireguard-go, gVisor, and the Go libraries they use (BSD, MIT, and Apache licenses), ConnectBot sshlib, Material Symbols, JetBrains Mono, Caskaydia Cove, Atkynson Mono, Blex Mono, Fira Code, and Iosevka Term Nerd Fonts and Noto Sans Symbols 2 (SIL Open Font License), and the Catppuccin, Dracula, GitHub, Gruvbox, Kanagawa, Nord, One Dark, Rosé Pine, Solarized, and Tokyo Night color schemes.</string>
 
     <!-- Terminal -->
     <string name="new_tab">New tab</string>
@@ -166,6 +166,12 @@
     <string name="color_scheme">Color scheme</string>
     <string name="font">Font</string>
     <string name="font_jetbrains_mono">JetBrains Mono Nerd Font</string>
+    <string name="font_jetbrains_mono_medium">JetBrains Mono Medium</string>
+    <string name="font_caskaydia_cove">Cascadia Code (Caskaydia Cove)</string>
+    <string name="font_atkynson_mono_medium">Atkinson Hyperlegible Mono Medium (Atkynson)</string>
+    <string name="font_blex_mono_medium">IBM Plex Mono Medium (Blex)</string>
+    <string name="font_fira_code_medium">Fira Code Medium</string>
+    <string name="font_iosevka_term_semibold">Iosevka Term SemiBold, narrow</string>
     <string name="font_system">System monospace</string>
     <string name="cursor">Cursor</string>
     <string name="cursor_block">Block</string>

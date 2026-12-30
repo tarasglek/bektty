@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Makes the terminal fonts named below in app/src/main/res/font from the Nerd Fonts release below.
+# Keeps the characters a terminal needs and drops most icons, ligatures and hinting.
+# Needs curl, tar with xz, and Python with fontTools 4 (https://github.com/fonttools/fonttools).
+set -euo pipefail
+
+VERSION=v3.5.0
+# Text, symbols and box drawing, CJK punctuation, the Powerline symbols, fi and similar letter pairs,
+# variation selectors, the replacement character, and symbols for legacy computing.
+UNICODES='U+0000-2BFF,U+2E00-2E7F,U+3000-303F,U+E0A0-E0D7,U+FB00-FB06,U+FE00-FE0F,U+FFFD,U+1FB00-1FBFF'
+
+cd "$(dirname "$0")/.."
+fonts=app/src/main/res/font
+downloads=$(mktemp -d)
+trap 'rm -rf "$downloads"' EXIT
+
+subset() { # archive, font in it, resource
+    curl -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/download/$VERSION/$1.tar.xz" -o "$downloads/$1.tar.xz"
+    tar -xf "$downloads/$1.tar.xz" -C "$downloads" "$2"
+    python3 -m fontTools.subset "$downloads/$2" --output-file="$fonts/$3" --unicodes="$UNICODES" \
+        --layout-features=ccmp,mark,mkmk --no-hinting --name-IDs='*' --notdef-outline
+}
+
+subset CascadiaCode CaskaydiaCoveNerdFontMono-Regular.ttf caskaydia_cove.ttf
+subset AtkinsonHyperlegibleMono AtkynsonMonoNerdFontMono-Medium.otf atkynson_mono_medium.otf
+subset IBMPlexMono BlexMonoNerdFontMono-Medium.ttf blex_mono_medium.ttf
+subset FiraCode FiraCodeNerdFontMono-Medium.ttf fira_code_medium.ttf
+subset IosevkaTerm IosevkaTermNerdFontMono-SemiBold.ttf iosevka_term_semibold.ttf
+subset JetBrainsMono JetBrainsMonoNLNerdFontMono-Medium.ttf jetbrains_mono_medium.ttf

@@ -95,7 +95,16 @@ data class Settings(
 ) {
     enum class AppTheme { System, Light, Dark }
 
-    enum class TerminalFont { JetBrainsMono, System }
+    enum class TerminalFont {
+        JetBrainsMono,
+        JetBrainsMonoMedium,
+        CascadiaCode,
+        AtkinsonMono,
+        PlexMono,
+        FiraCode,
+        IosevkaTerm,
+        System
+    }
 
     enum class CursorStyle { Block, Bar, Underline }
 
