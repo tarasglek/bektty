@@ -37,10 +37,12 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
     // them let go.
     private val pressed = mutableMapOf<Int, TerminalPane>()
 
-    /** Character-based input: no suggestions or composing, so each key reaches the terminal at once. */
+    /**
+     * No input type, as in Termux: keyboards then send plain keys, without suggestions. A visible password
+     * does that too, but keyboards treat it as a secret, and some refuse to take dictation for it.
+     */
     fun connect(view: View, outAttrs: EditorInfo): InputConnection {
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
-            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        outAttrs.inputType = InputType.TYPE_NULL
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or
             EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_ACTION_NONE
         outAttrs.contentMimeTypes = arrayOf(IMAGES)
