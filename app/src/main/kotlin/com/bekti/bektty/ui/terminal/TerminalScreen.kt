@@ -730,6 +730,10 @@ private fun TerminalArea(
             view.moving = moving
             view.onMoveEnd = onMoveEnd
             if (tab == null) return@AndroidView
+            view.tab = tab.id
+            view.onGrow = { workspace.grow(tab, it) }
+            view.extraRows = tab.extraRows
+            view.zoomed = tab.zoomed
             view.onFocusPane = { workspace.focus(tab, it) }
             view.onResizeSplit = { group, index, size -> workspace.resizeSplit(tab, group, index, size) }
             view.onMovePane = { paneId, target, side ->
@@ -791,7 +795,7 @@ private fun Modifier.reportHeight(report: (Int) -> Unit) = layout { measurable, 
  * again, and one that keeps its output in the history, as coding agents do, prints all of it again.
  *
  * Full screen, which hides the title bar, the system bars and maybe the extra keys row, makes the view taller but not the
- * terminal: the view shows history in the [Covers.spare] space.
+ * terminal: the view shows history in the [Covers.spare] space, or grows a tab of full-screen programs into it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

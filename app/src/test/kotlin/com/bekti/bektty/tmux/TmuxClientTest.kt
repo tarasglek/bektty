@@ -100,12 +100,43 @@ class TmuxClientTest {
         assertTrue(sent.last().startsWith("list-windows"))
     }
 
+    @Test fun growsOneWindowAndKeepsItTallerWhenAllResize() {
+        oneWindow()
+        sent.clear()
+        client.grow("@1", 6)
+        client.grow("@1", 6)
+        val check = "display-message -p '#{window_width} #{window_height} #{window_id}'"
+        assertEquals(listOf("refresh-client -C @1:100x36", check), sent)
+        reply()
+        reply("100 32 @1")
+        assertEquals(100 to 32, limitedTo)
+        sent.clear()
+        client.resize(50, 60)
+        assertEquals(listOf("refresh-client -C 50x60", "refresh-client -C @1:50x66"), sent)
+        reply()
+        reply()
+        sent.clear()
+        client.grow("@1", 0)
+        assertEquals(listOf("refresh-client -C @1:", check), sent)
+    }
+
+    @Test fun growsAWindowOnceAttachedWhenAskedBefore() {
+        client.grow("@1", 6)
+        assertTrue(sent.isEmpty())
+        attach()
+        val sizes = sent.filter { it.startsWith("refresh-client -C") }
+        assertEquals(listOf("refresh-client -C 100x30", "refresh-client -C @1:100x36"), sizes)
+    }
+
     @Test fun leavesTheWindowSizeAloneUntilItHasASizeOfItsOwn() {
         reply() // The reply to the attach itself.
         assertTrue(sent.none { it.startsWith("refresh-client -C") })
         sent.clear()
         client.resize(100, 30)
-        assertEquals(listOf("refresh-client -C 100x30", "display-message -p '#{window_width} #{window_height}'"), sent)
+        assertEquals(
+            listOf("refresh-client -C 100x30", "display-message -p '#{window_width} #{window_height} #{window_id}'"),
+            sent
+        )
     }
 
     @Test fun takesOverARunningClientAfterItsMarkerAndContinuesItsPanes() {
@@ -120,6 +151,9 @@ class TmuxClientTest {
         assertTrue(sent[1].startsWith("display-message -p '#{version} "))
         started()
         reply("@1 1 0 %3 ${layout("100x30,0,0,3")} zsh")
+        // The client may still keep the window taller than this one knows.
+        assertTrue(sent.contains("refresh-client -C @1:"))
+        reply()
         // tmux may have paused the panes while no one read them. The load continues them in its own line.
         assertTrue(
             sent.last(),
@@ -437,7 +471,7 @@ class TmuxClientTest {
             listOf(
                 "switch-client -E -t '\$1'",
                 "refresh-client -C 100x30",
-                "display-message -p '#{window_width} #{window_height}'",
+                "display-message -p '#{window_width} #{window_height} #{window_id}'",
                 "send-keys -H -t %3 61"
             ),
             sent

@@ -106,7 +106,7 @@ internal class PlainWorkspace(
      * tab shows only [focus] in the whole area. The hidden panes keep their sizes, as in tmux.
      */
     private fun place(tab: Tab, focus: String = tab.focusedId) {
-        val area = CellRect(columns, rows, 0, 0)
+        val area = CellRect(columns, rows + tab.extraRows, 0, 0)
         val full = layouts.getValue(tab.id).place(area)
         val tree = if (tab.zoomed) SplitTree.Leaf(area, focus) else full
         val leaves = full.leaves().associateBy { it.id } + tree.leaves().associateBy { it.id }
@@ -262,6 +262,8 @@ internal class PlainWorkspace(
 
     override fun layout() = tabs.forEach { place(it) }
 
+    override fun grown(tab: Tab) = place(tab)
+
     override fun newTab() {
         val tab = addTab(LocalLayout.Pane(id()))
         select(tab)
@@ -341,7 +343,7 @@ internal class PlainWorkspace(
     }
 
     override fun resizeSplit(tab: Tab, group: SplitTree.Group, index: Int, size: Int) =
-        changeLayout(tab) { it.resize(CellRect(columns, rows, 0, 0), group.rect, size) }
+        changeLayout(tab) { it.resize(CellRect(columns, rows + tab.extraRows, 0, 0), group.rect, size) }
 
     override fun snapshot(): Pair<SavedWorkspace, Map<String, String>>? {
         if (!host.eternalTerminal) return null

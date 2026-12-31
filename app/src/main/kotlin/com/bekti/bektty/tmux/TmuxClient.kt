@@ -90,6 +90,9 @@ internal class TmuxClient(
     private var replyGuard: List<String>? = null
     private var refresh: Job? = null
     private var size: Pair<Int, Int>? = null
+
+    // How many rows windows have beyond [size], for those that do.
+    private val extraRows = mutableMapOf<String, Int>()
     private var session: String? = null
     private val paused = mutableSetOf<String>()
     private var claimedAt = 0L
@@ -373,6 +376,7 @@ internal class TmuxClient(
             onSession(line.substringAfter(' '))
         }
         size?.let { (columns, rows) -> command("refresh-client -C ${columns}x$rows") }
+        extraRows.keys.forEach(::sizeWindow)
         // A client that stopped while quiet may have left the bell hook, and the subscription if it
         // still runs and this one takes it over.
         if (quiet) countBells() else stopCountingBells()
@@ -397,10 +401,12 @@ internal class TmuxClient(
      */
     private fun checkLimit() {
         val (columns, rows) = size ?: return
-        command("display-message -p '#{window_width} #{window_height}'") { reply ->
-            val window = reply?.firstOrNull()?.split(' ')?.mapNotNull(String::toIntOrNull) ?: return@command
+        command("display-message -p '#{window_width} #{window_height} #{window_id}'") { reply ->
+            val fields = reply?.firstOrNull()?.split(' ') ?: return@command
+            val window = fields.mapNotNull(String::toIntOrNull)
             if (window.size != 2) return@command
-            limited = window[0] < columns || window[1] < rows
+            val extra = extraRows[fields.last()] ?: 0
+            limited = window[0] < columns || window[1] < rows + extra
             onLimited(if (limited) window[0] to window[1] else null)
         }
     }
@@ -435,7 +441,25 @@ internal class TmuxClient(
         size = columns to rows
         if (!ready) return
         command("refresh-client -C ${columns}x$rows")
+        extraRows.keys.forEach(::sizeWindow)
         if (first) checkLimit()
+    }
+
+    /** Makes [window] alone [rows] taller than the others, or their size again with 0. Older tmux than 3.3 can't. */
+    fun grow(window: String, rows: Int) {
+        if ((extraRows[window] ?: 0) == rows) return
+        if (rows == 0) extraRows -= window else extraRows[window] = rows
+        if (!ready) return
+        sizeWindow(window)
+        checkLimit()
+    }
+
+    private fun sizeWindow(window: String) {
+        val extra = extraRows[window]
+        val (columns, rows) = size ?: if (extra == null) 0 to 0 else return
+        command("refresh-client -C $window:" + if (extra == null) "" else "${columns}x${rows + extra}") { reply ->
+            if (reply == null) extraRows -= window
+        }
     }
 
     /**
@@ -447,8 +471,9 @@ internal class TmuxClient(
     private fun claimSize() {
         val (columns, rows) = size ?: return
         val session = session ?: return
-        val window = windows.firstOrNull { it.active }?.tree?.rect ?: return
-        if (window.columns == columns && window.rows == rows) return
+        val active = windows.firstOrNull { it.active } ?: return
+        val window = active.tree.rect
+        if (window.columns == columns && window.rows == rows + (extraRows[active.id] ?: 0)) return
         val now = System.nanoTime()
         if (now - claimedAt < CLAIM_INTERVAL_NS) return
         claimedAt = now
@@ -507,6 +532,8 @@ internal class TmuxClient(
         ) { lines ->
             if (lines == null) return@command
             val parsed = lines.mapNotNull(::parseWindow)
+            // A resumed client may still keep windows taller for the app that started it.
+            if (resumed) parsed.forEach { if (it.id !in extraRows) sizeWindow(it.id) }
             // tmux answers in order, so the active window's panes, the tab on screen, load first.
             val leaves = parsed.sortedByDescending { it.active }.flatMap { it.tree.leaves() }.associateBy { it.id }
             (panes.keys - leaves.keys).forEach { panes.remove(it)?.close() }
@@ -542,8 +569,10 @@ internal class TmuxClient(
             resized.clear()
             resumed = false
             windows = parsed
-            val window = parsed.firstOrNull { it.active }?.tree?.rect
-            if (limited && window != null && size == window.columns to window.rows) {
+            extraRows.keys.retainAll(parsed.mapTo(HashSet()) { it.id })
+            val active = parsed.firstOrNull { it.active }
+            val window = active?.tree?.rect
+            if (limited && window != null && size == window.columns to window.rows - (extraRows[active.id] ?: 0)) {
                 limited = false
                 onLimited(null)
             }

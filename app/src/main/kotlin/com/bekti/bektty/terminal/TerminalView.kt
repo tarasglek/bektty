@@ -47,11 +47,21 @@ class TerminalView(context: Context) : View(context) {
     var onGrid: (columns: Int, rows: Int) -> Unit = { _, _ -> }
 
     /**
-     * How much of the view's height, in pixels, the grid leaves free at the top, as when full screen makes
-     * the view taller. History shows there, so the grid keeps its size. Read when the view's size changes.
+     * How much taller than usual the view is, in pixels, as in full screen. The grid leaves it free at the top,
+     * and history shows there, so the grid keeps its size. Not in a tab of only full-screen programs, which
+     * have no history to show and none to print again: see [onGrow].
      */
     var spare: () -> Int = { 0 }
     private var spareHeight = 0
+
+    /** Called with how many rows more than [onGrid]'s the tab needs to fill the view, when that isn't [extraRows]. */
+    var onGrow: (rows: Int) -> Unit = {}
+
+    /** How many rows more than [onGrid]'s the tab has. */
+    var extraRows = 0
+
+    /** Whether a zoom hides panes of the tab, which then keeps its size, as tmux doesn't tell what runs in them. */
+    var zoomed = false
 
     /** The rows that fit above the grid, the top one perhaps cut off. */
     private val spareRows get() = if (spareHeight == 0) 0 else ceilDiv(spareHeight + inset, cellHeight)
@@ -114,6 +124,21 @@ class TerminalView(context: Context) : View(context) {
             if (value == field) return
             field = value
             newPainter()
+        }
+
+    // The extra rows to ask for, and what asks. Before init, which sets the text size.
+    private var wanted: Int? = null
+    private val settled = Runnable {
+        wanted?.let { onGrow(it) }
+        wanted = null
+    }
+
+    /** The id of the tab that shows. */
+    var tab = ""
+        set(value) {
+            // Rows wanted for one tab aren't for another.
+            if (value != field) wanted = null
+            field = value
         }
 
     /** The text size in sp. */
@@ -439,6 +464,8 @@ class TerminalView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         removeCallbacks(blink)
         removeCallbacks(drawLater)
+        removeCallbacks(settled)
+        wanted = null
         for (drawings in listOf(recordings, recordingsAbove)) {
             drawings.values.forEach { it.node.discardDisplayList() }
             drawings.clear()
@@ -450,15 +477,38 @@ class TerminalView(context: Context) : View(context) {
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        spareHeight = spare()
         reportGrid()
+        fill()
     }
 
     private fun reportGrid() {
         if (width == 0 || height == 0) return
         val columns = ((width - inset * 2) / cellWidth).toInt()
-        val rows = (height - spareHeight - inset * 2) / cellHeight
+        val rows = rows(spare())
         if (columns > 0 && rows > 0) onGrid(columns, rows)
+    }
+
+    /** The rows that fit when [free] pixels of the height stay free. */
+    private fun rows(free: Int) = (height - free - inset * 2) / cellHeight
+
+    /** Gives the [spare] space to the tab when only full-screen programs run in it, and to history otherwise. */
+    private fun fill() {
+        val spare = spare()
+        val fills = !zoomed && panes.isNotEmpty() && panes.values.all { it.terminal.alternateScreen }
+        spareHeight = if (fills) 0 else spare
+        val extra = if (fills) rows(0) - rows(spare) else 0
+        if (extra == extraRows) {
+            wanted = null
+        } else if (extra != wanted) {
+            wanted = extra
+            settle()
+        }
+    }
+
+    /** Runs [settled] once no size has changed for a moment, as each size on the way makes programs draw again. */
+    private fun settle() {
+        removeCallbacks(settled)
+        postDelayed(settled, SETTLE_MS)
     }
 
     private var live = 0 to 0
@@ -511,6 +561,7 @@ class TerminalView(context: Context) : View(context) {
         canvas.clipRect(0, 0, width, height)
         canvas.drawColor(scheme.background)
         val tree = tree ?: return
+        fill()
         val split = leaves.size > 1
         val hovered = hoveredLink()
         // How long until the first pane drawn with its last finished frame should show its screen as it is.
@@ -1375,6 +1426,9 @@ class TerminalView(context: Context) : View(context) {
         private const val MIN_PANE = 2
         private const val PINCH_STEP = 1.1f
         private const val BLINK_MS = 500L
+
+        /** How long a size has to last before programs get it. */
+        private const val SETTLE_MS = 250L
         private const val SWIPE_DP = 80
         private const val WHEEL_ROWS = 3
         private const val MAX_WHEEL_REPORTS = 32

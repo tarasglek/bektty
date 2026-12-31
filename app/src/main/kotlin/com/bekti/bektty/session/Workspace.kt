@@ -48,6 +48,10 @@ class Tab internal constructor(val id: String) {
     var zoomed by mutableStateOf(false)
         internal set
 
+    /** Rows it has beyond the terminal area's usual ones, see [Workspace.grow]. */
+    var extraRows by mutableStateOf(0)
+        internal set
+
     /** The tmux window name, or a name the user gave. Otherwise tabs take the title of their focused pane. */
     var name: String? by mutableStateOf(null)
         internal set
@@ -243,6 +247,9 @@ abstract class Workspace internal constructor(
     /** Lays out the tabs for a new terminal area size. */
     protected abstract fun layout()
 
+    /** Lays out [tab] again after its [Tab.extraRows] changed. */
+    protected abstract fun grown(tab: Tab)
+
     abstract fun newTab()
 
     abstract fun closeTab(tab: Tab)
@@ -371,6 +378,13 @@ abstract class Workspace internal constructor(
         this.rows = rows
         measured = true
         layout()
+    }
+
+    /** Makes [tab] alone [rows] taller than the terminal area's usual size, for full screen, or that size again with 0. */
+    fun grow(tab: Tab, rows: Int) {
+        if (tab.extraRows == rows || tab !in tabs) return
+        tab.extraRows = rows
+        grown(tab)
     }
 
     /**

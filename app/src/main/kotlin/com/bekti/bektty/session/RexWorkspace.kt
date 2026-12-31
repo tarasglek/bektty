@@ -422,7 +422,7 @@ internal class RexWorkspace(
      */
     private fun place(tab: Tab) {
         val window = windows[tab.id] ?: return
-        val area = CellRect(columns, rows, 0, 0)
+        val area = CellRect(columns, rows + tab.extraRows, 0, 0)
         val full = window.layout.place(area)
         val zoom = zoomed[tab.id]?.takeIf { it in window.layout.panes() }
         tab.zoomed = zoom != null
@@ -705,6 +705,11 @@ internal class RexWorkspace(
     } catch (failure: Exception) {
         log.warn("$method failed: ${(failure as? RexError)?.code ?: failure.javaClass.simpleName}")
         null
+    }
+
+    override fun grown(tab: Tab) {
+        place(tab)
+        limit()
     }
 
     override fun layout() {
