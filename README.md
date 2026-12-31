@@ -63,6 +63,7 @@ reach the shell. Press Meta+/ to see them in Android's shortcut list.
 | Ctrl+Shift+W | Close pane, or its tab when it is the last one |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next tab, previous tab |
 | Ctrl+Page Down, Ctrl+Page Up | Next tab, previous tab |
+| Ctrl+B, then C, N, or P | New, next, or previous tab, as in tmux |
 | Ctrl+1 to 8, Ctrl+9 | Go to a tab, go to the last tab |
 | Ctrl+Shift+D, Ctrl+Shift+E | Split down, split right |
 | Ctrl+Shift+Z | Zoom the pane to fill the tab, or end the zoom |
@@ -79,6 +80,10 @@ reach the shell. Press Meta+/ to see them in Android's shortcut list.
 Programs that turn on the [Kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/),
 such as Neovim and Helix, get the keys of a hardware keyboard in it, so they
 can tell Ctrl+I from Tab and Esc from Alt.
+
+Ctrl+B works this way with tmux and Rex, and other keys after it go to the
+program along with it. Press it twice to send it once. Settings > Keyboard
+changes it to your tmux prefix key.
 
 ## Extra keys and shortcuts
 

@@ -30,8 +30,14 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
     /** Called with text to paste rather than type: what a touch keyboard inserts at once with line breaks in it. */
     var onPasteText: (String) -> Unit = { focused()?.paste(it) }
 
+    /** tmux's prefix key, which gets each key first. */
+    val prefix = PrefixKey()
+
     private var connection: Connection? = null
     private var deadKey = 0
+
+    // The key that [prefix] took last, which doesn't repeat while held down.
+    private var takenKey = 0
 
     // Keys whose press went to a program with the Kitty keyboard protocol on, and its pane, which then hears
     // them let go.
@@ -55,6 +61,27 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
         connection?.flush()
         val sticky = modifiers.flags
         val mods = sticky or mods(event)
+        if (event.repeatCount > 0 && keyCode == takenKey) return true
+        takenKey = 0
+        if (!KeyEvent.isModifierKey(keyCode)) {
+            // Android reuses an event once it's handled.
+            val copy = KeyEvent(event)
+            val resend = {
+                press(pane, keyCode, copy, mods, 0)
+                keyUp(keyCode, copy)
+                Unit
+            }
+            if (prefix.take(pane, plainChar(event), keyCode, mods, resend)) {
+                takenKey = keyCode
+                if (sticky != 0) modifiers.used()
+                return true
+            }
+        }
+        return press(pane, keyCode, event, mods, sticky)
+    }
+
+    /** Sends a key to [pane] with [mods], of which the [sticky] ones are used up. Returns false if it sends nothing. */
+    private fun press(pane: TerminalPane, keyCode: Int, event: KeyEvent, mods: Int, sticky: Int): Boolean {
         if (pane.terminal.kittyKeyboard) {
             if (event.isMetaPressed) return false
             val char = charOf(event)
@@ -103,9 +130,7 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
      * 0 when it types none, and [DEAD_KEY] for a dead key, which waits for the next key.
      */
     private fun charOf(event: KeyEvent): Int {
-        val char = event.getUnicodeChar(
-            event.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_MASK or KeyEvent.META_META_MASK).inv()
-        )
+        val char = plainChar(event)
         if (char and KeyCharacterMap.COMBINING_ACCENT != 0) {
             deadKey = char and KeyCharacterMap.COMBINING_ACCENT_MASK
             return DEAD_KEY
@@ -113,6 +138,11 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
         if (char == 0 || deadKey == 0) return char
         return (KeyCharacterMap.getDeadChar(deadKey, char).takeIf { it != 0 } ?: char).also { deadKey = 0 }
     }
+
+    // The character [event] types without Ctrl, Alt, or Meta, or a dead key's accent with COMBINING_ACCENT.
+    private fun plainChar(event: KeyEvent) = event.getUnicodeChar(
+        event.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_MASK or KeyEvent.META_META_MASK).inv()
+    )
 
     /**
      * Sends [sequence] from the extra keys or a shortcut, with the sticky modifiers on its first
@@ -134,17 +164,21 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
             is KeySequence.Step.Char -> {
                 val mods = modifiers.flags or step.modifiers
                 modifiers.used()
-                pane.type(typed(step.codePoint, mods))
+                val type = { pane.type(typed(step.codePoint, mods)) }
+                if (!prefix.take(pane, step.codePoint, 0, mods, type)) type()
             }
 
             is KeySequence.Step.Key -> {
                 val mods = modifiers.flags or step.modifiers
                 modifiers.used()
-                if (!pane.key(step.keyCode, mods)) {
-                    // Keys such as Space type a character.
-                    val char = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).get(step.keyCode, 0)
-                    if (char != 0) pane.type(typed(char, mods))
+                val press = {
+                    if (!pane.key(step.keyCode, mods)) {
+                        // Keys such as Space type a character.
+                        val char = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).get(step.keyCode, 0)
+                        if (char != 0) pane.type(typed(char, mods))
+                    }
                 }
+                if (!prefix.take(pane, 0, step.keyCode, mods, press)) press()
             }
         }
     }
@@ -152,12 +186,17 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
     /** Types [text], with the sticky modifiers on its first character. */
     private fun typeText(pane: TerminalPane, text: String) {
         val sticky = modifiers.flags
+        val first = text.codePointAt(0)
+        val key = if (text.length == Character.charCount(first)) first else 0
+        if (prefix.take(pane, key, 0, sticky) { pane.type(typed(first, sticky)) }) {
+            if (sticky != 0) modifiers.used()
+            return
+        }
         if (sticky == 0) {
             pane.type(text)
             return
         }
         modifiers.used()
-        val first = text.codePointAt(0)
         pane.type(typed(first, sticky) + text.substring(Character.charCount(first)))
     }
 
@@ -173,6 +212,7 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
                     return false
                 }
             }
+            prefix.release()
             handle(info.contentUri) { info.releasePermission() }
             return true
         }
@@ -182,6 +222,7 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
             val inserted = editable?.toString().orEmpty()
             if (isPaste(inserted)) {
                 editable?.clear()
+                prefix.release()
                 onPasteText(inserted)
             } else {
                 flush()
@@ -197,6 +238,7 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
 
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
             if (editable.isNullOrEmpty()) {
+                prefix.release()
                 repeat(beforeLength.coerceIn(0, MAX_DELETE)) { focused()?.type(byteArrayOf(DELETE)) }
                 return true
             }

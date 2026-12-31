@@ -72,4 +72,54 @@ class TerminalInputTest {
         assertFalse(isPaste("ls -la"))
         assertFalse(isPaste(""))
     }
+
+    private fun prefixed(sequence: String, prefix: String? = "C-b"): Pair<List<String>, List<Char>> {
+        val sent = mutableListOf<String>()
+        val commands = mutableListOf<Char>()
+        val pane = TerminalPane("p", columns = 20, rows = 3) { sent += it.decodeToString() }
+        val input = TerminalInput { pane }
+        input.prefix.key = prefix?.let { KeySequence.parse(it).steps.single() }
+        input.prefix.onCommand = { key -> (key.toChar() in "cnp").also { if (it) commands += key.toChar() } }
+        runBlocking { input.play(KeySequence.parse(sequence)) }
+        return sent to commands
+    }
+
+    @Test
+    fun `commands after the prefix key don't reach the program`() {
+        assertEquals(emptyList<String>() to listOf('n', 'c'), prefixed("C-b, n, C-b, text:c"))
+        assertEquals(listOf("n") to listOf('p'), prefixed("C-b, p, n"))
+        assertEquals(emptyList<String>() to listOf('n'), prefixed("C-Space, n", prefix = "C-Space"))
+        assertEquals(emptyList<String>() to listOf('n'), prefixed("F5, n", prefix = "F5"))
+    }
+
+    @Test
+    fun `other keys after the prefix key reach the program with it`() {
+        assertEquals(listOf("\u0002", "x") to emptyList<Char>(), prefixed("C-b, x"))
+        assertEquals(listOf("\u0002", "\u000e") to emptyList<Char>(), prefixed("C-b, C-n"))
+        assertEquals(listOf("\u0002", "now") to emptyList<Char>(), prefixed("C-b, text:now"))
+        assertEquals(listOf("\u0002", "n") to emptyList<Char>(), prefixed("C-b, C-b, n"))
+        assertEquals(listOf("\u0002", "n") to emptyList<Char>(), prefixed("C-b, n", prefix = null))
+        assertEquals(listOf("n") to emptyList<Char>(), prefixed("n, n", prefix = "n"))
+    }
+
+    @Test
+    fun `a waiting prefix key goes to the pane it was pressed in`() {
+        val sent = mutableListOf<String>()
+        val panes = listOf("a", "b").map { id ->
+            TerminalPane(id, columns = 20, rows = 3) { sent += id + it.decodeToString() }
+        }
+        var focused = panes[0]
+        val input = TerminalInput { focused }
+        input.prefix.key = KeySequence.parse("C-b").steps.single()
+        input.prefix.onCommand = { true }
+        runBlocking {
+            input.play(KeySequence.parse("C-b"))
+            focused = panes[1]
+            input.play(KeySequence.parse("c"))
+        }
+        assertEquals(listOf("a\u0002", "bc"), sent)
+        runBlocking { input.play(KeySequence.parse("C-b")) }
+        input.prefix.key = null
+        assertEquals("b\u0002", sent.last())
+    }
 }

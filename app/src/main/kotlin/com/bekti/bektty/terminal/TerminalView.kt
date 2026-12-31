@@ -389,6 +389,8 @@ class TerminalView(context: Context) : View(context) {
         val shown = leaves.mapTo(HashSet()) { it.id }
         val shownPanes = panes.filterKeys { it in shown }
         if (tree == this.tree && shownPanes == this.panes && focusedId == this.focusedId) return
+        // A command belongs where its prefix key was pressed.
+        if (focusedId != this.focusedId) input.prefix.release()
         // Programs that asked to know about focus learn when it moves between panes.
         val wasFocused = focused
         if (hasWindowFocus() && wasFocused !== panes[focusedId]) {

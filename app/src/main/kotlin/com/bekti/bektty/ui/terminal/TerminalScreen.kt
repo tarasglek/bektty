@@ -309,6 +309,7 @@ private fun TerminalContent(
     }
 
     fun paste() {
+        view?.input?.prefix?.release()
         val clip = clipboard.primaryClip?.takeIf { it.itemCount > 0 } ?: return
         // A copied file, such as an image or a PDF, comes as a link to its content. Text has none.
         clip.getItemAt(0).uri?.let { return pasteFile(it) }
@@ -491,6 +492,7 @@ private fun TerminalContent(
                     modifiers = modifiers,
                     onView = { view = it },
                     onShortcut = ::shortcutKey,
+                    onPrefixed = { key -> PREFIXED[key]?.let { run(it) } != null },
                     onPaste = ::paste,
                     onPasteText = ::pasteText,
                     onImage = ::pasteFile,
@@ -663,6 +665,7 @@ private fun TerminalArea(
     modifiers: StickyModifiers,
     onView: (TerminalView) -> Unit,
     onShortcut: (KeyEvent) -> Boolean,
+    onPrefixed: (Int) -> Boolean,
     onPaste: () -> Unit,
     onPasteText: (String) -> Unit,
     onImage: (Uri, () -> Unit) -> Unit,
@@ -679,6 +682,10 @@ private fun TerminalArea(
     val context = LocalContext.current
     val typeface = remember(settings.font) { terminalTypeface(context, settings.font) }
     var live by remember { mutableStateOf(0 to 0) }
+    // Where tmux's windows aren't tabs here, tmux may run in the terminal and wants its prefix itself.
+    val prefix = remember(settings.tmuxPrefix, workspace.keepsRunning) {
+        if (workspace.keepsRunning) KeySequence.parseOrNull(settings.tmuxPrefix)?.steps?.singleOrNull() else null
+    }
     AndroidView(
         factory = { context ->
             TerminalView(context).apply {
@@ -710,6 +717,8 @@ private fun TerminalArea(
             view.scrollHidesKeyboard = settings.scrollHidesKeyboard
             view.onSwipeTab = { next -> workspace.selectRelative(if (next) 1 else -1) }
             view.onShortcut = onShortcut
+            view.input.prefix.key = prefix
+            view.input.prefix.onCommand = onPrefixed
             view.onPaste = onPaste
             view.input.onPasteText = onPasteText
             view.input.onImage = onImage
@@ -734,6 +743,10 @@ private fun TerminalArea(
         modifier = Modifier.fillMaxSize().keepSize(covers) { live }
     )
 }
+
+/** What keys do after tmux's prefix key, as tmux binds them. */
+private val PREFIXED =
+    mapOf('c'.code to Shortcut.NewTab, 'n'.code to Shortcut.NextTab, 'p'.code to Shortcut.PreviousTab)
 
 /**
  * Lays out the extra keys row: with no height when [hidden], as told to [covers], and otherwise as empty space

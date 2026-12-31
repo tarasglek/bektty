@@ -234,7 +234,7 @@
     <string name="delete_custom_key_title">Delete %1$s?</string>
     <string name="delete_custom_key_body">It\'s also removed from the extra keys.</string>
     <string name="tmux_prefix">Prefix key</string>
-    <string name="tmux_prefix_help">The key tmux waits for before a command, such as C-b or C-a.</string>
+    <string name="tmux_prefix_help">The key tmux waits for before a command, such as C-b or C-a. When tabs are tmux windows, C, N, and P after it open a tab, go to the next, and go to the previous.</string>
 
     <string name="tailscale">Tailscale</string>
     <string name="tailscale_summary">Built-in tailnet access, account, and hostname</string>
