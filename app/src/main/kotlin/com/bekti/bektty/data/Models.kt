@@ -11,7 +11,9 @@ data class AppData(
     val keys: List<SshKey> = emptyList(),
     val knownHosts: List<KnownHost> = emptyList(),
     val settings: Settings = Settings(),
-    val savedWorkspaces: List<SavedWorkspace> = emptyList()
+    val savedWorkspaces: List<SavedWorkspace> = emptyList(),
+    /** The host whose terminal the app last showed, or null when it showed the host list. */
+    val lastHostId: String? = null
 )
 
 /**
@@ -83,7 +85,10 @@ data class Settings(
     val customKeys: List<CustomKey> = emptyList(),
     /** tmux's prefix key, in the key sequence format of [CustomKey.sequence]. */
     val tmuxPrefix: String = DEFAULT_TMUX_PREFIX,
-    /** Reopens tmux and Eternal Terminal workspaces that were open when the app last stopped. */
+    /**
+     * Reopens tmux, Rex, and Eternal Terminal workspaces that were open when the app last stopped, and the host
+     * whose terminal showed, whatever it uses.
+     */
     val reconnectOnLaunch: Boolean = true,
     /** How long the server keeps a disconnected Eternal Terminal session, or 0 for no limit. */
     val eternalTimeoutHours: Int = DEFAULT_ETERNAL_TIMEOUT_HOURS,

@@ -193,6 +193,10 @@ class Vault(context: Context) : SessionStore {
         withContext(Dispatchers.IO) { dropped.forEach { secrets.delete(eternalName(it)) } }
     }
 
+    suspend fun saveLastHost(id: String?) {
+        store.updateData { it.copy(lastHostId = id) }
+    }
+
     override suspend fun eternalPasskey(sessionId: String): String? = withContext(Dispatchers.IO) {
         secrets.get(eternalName(sessionId))?.decodeToString()
     }

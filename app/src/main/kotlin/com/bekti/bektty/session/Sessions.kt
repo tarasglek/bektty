@@ -64,11 +64,15 @@ class Sessions(private val context: Context, private val vault: Vault) {
     // The workspace whose terminal is on screen, if any.
     private var showing: Workspace? = null
 
+    // The host whose terminal the app last showed, or null when it showed the host list.
+    private var lastHostId: String? = null
+
     // BekTTY's version, which Rex shows for each client.
     private val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
+    private val reopening = scope.launch { reopen() }
+
     init {
-        scope.launch { reopen() }
         watchScreen()
         context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
@@ -146,14 +150,30 @@ class Sessions(private val context: Context, private val vault: Vault) {
         }
     }
 
-    /** Reopens the workspaces saved when the app last stopped, if the user wants that. */
+    /** The open host whose terminal the app last showed, if any. Waits for the hosts to reopen, not to connect. */
+    suspend fun lastHost(): String? {
+        reopening.join()
+        return lastHostId?.takeIf { workspace(it) != null }
+    }
+
+    /** Records that the app shows [hostId]'s terminal, or the host list when null, to start with it next time. */
+    fun setLastHost(hostId: String?) {
+        if (hostId == lastHostId) return
+        lastHostId = hostId
+        scope.launch { vault.saveLastHost(hostId) }
+    }
+
+    /** Reopens the workspaces saved when the app last stopped, and the last host, if the user wants that. */
     private suspend fun reopen() {
         val data = vault.data.first()
+        lastHostId = data.lastHostId
         if (!data.settings.reconnectOnLaunch) return
         for (saved in data.savedWorkspaces) {
             val host = data.hosts.firstOrNull { it.id == saved.hostId } ?: continue
             if (host.multiplexer != Host.Multiplexer.None || host.eternalTerminal) open(host, saved)
         }
+        // One with nothing to resume, such as a plain SSH host, starts anew.
+        data.hosts.firstOrNull { it.id == data.lastHostId }?.let { open(it, saved = null) }
     }
 
     /**
@@ -166,7 +186,10 @@ class Sessions(private val context: Context, private val vault: Vault) {
     ): Workspace {
         workspace(host.id)?.let { return it }
         val child = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
-        val onEnd = { ended: Workspace -> open.update { it - ended } }
+        val onEnd = { ended: Workspace ->
+            open.update { it - ended }
+            if (ended.host.id == lastHostId) setLastHost(null)
+        }
         val workspace = when (host.multiplexer) {
             Host.Multiplexer.None -> PlainWorkspace(host, vault, child, network, ::settings, saved, onEnd)
             Host.Multiplexer.Tmux -> TmuxWorkspace(host, vault, child, network, ::settings, saved, onEnd)

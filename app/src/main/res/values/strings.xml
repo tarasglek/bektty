@@ -284,7 +284,7 @@
     <string name="connection_summary">Reconnecting and saved sessions</string>
     <string name="on_launch">When BekTTY starts</string>
     <string name="reconnect_on_launch">Reconnect open hosts</string>
-    <string name="reconnect_on_launch_summary">Reopens hosts that use tmux or Eternal Terminal and were open when BekTTY last stopped, and resumes their sessions.</string>
+    <string name="reconnect_on_launch_summary">Reopens hosts that use tmux, Rex, or Eternal Terminal and were open when BekTTY last stopped, and resumes their sessions. A host whose terminal was on screen opens again whatever it uses, and BekTTY starts there.</string>
     <string name="eternal_timeout_summary">How long a server keeps a disconnected session, including one disconnected while locked. Within that time, BekTTY resumes it, even after BekTTY restarts. Then the server ends it.</string>
     <string name="while_locked">While locked</string>
     <string name="while_locked_summary">When you press the power button, close the cover, or the screen turns off by itself.</string>

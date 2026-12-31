@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -57,17 +58,18 @@ data object SettingsRoute : NavKey
 @Serializable
 data class SettingsDetailRoute(val category: SettingsCategory) : NavKey
 
+/** Starts on [hostToOpen]'s terminal, or [lastHost]'s, or the host list. A later [hostToOpen] opens on top. */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun BekttyApp(hostToOpen: String?, onHostOpened: () -> Unit) {
+fun BekttyApp(settings: Settings, lastHost: String?, hostToOpen: String?, onHostOpened: () -> Unit) {
     val app = LocalContext.current.applicationContext as BekttyApplication
     val vault = app.vault
     val sessions = app.sessions
-    val settings by vault.settings.collectAsStateWithLifecycle(Settings())
     val savedWorkspaces by remember(vault) { vault.data.map { it.savedWorkspaces.size } }
         .collectAsStateWithLifecycle(0)
     val scope = rememberCoroutineScope()
-    val backStack = rememberNavBackStack(HostsRoute)
+    val first = remember { listOfNotNull(hostToOpen, lastHost).firstOrNull { sessions.workspace(it) != null } }
+    val backStack = rememberNavBackStack(*listOfNotNull(HostsRoute, first?.let(::TerminalRoute)).toTypedArray())
     val windowInfo = currentWindowAdaptiveInfoV2()
     val directive = remember(windowInfo) {
         calculatePaneScaffoldDirective(windowInfo).copy(horizontalPartitionSpacerSize = 0.dp)
@@ -101,6 +103,12 @@ fun BekttyApp(hostToOpen: String?, onHostOpened: () -> Unit) {
         val route = TerminalRoute(id)
         if (sessions.workspace(id) != null && backStack.lastOrNull() != route) backStack.add(route)
         onHostOpened()
+    }
+
+    // Settings opened from a terminal still counts as that terminal, unless the terminal ended meanwhile.
+    LaunchedEffect(backStack) {
+        snapshotFlow { backStack.filterIsInstance<TerminalRoute>().lastOrNull()?.hostId }
+            .collect { id -> sessions.setLastHost(id?.takeIf { sessions.workspace(it) != null }) }
     }
 
     fun openSettings() {

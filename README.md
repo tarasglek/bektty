@@ -116,6 +116,8 @@ Claude Code command.
 - After a drop, Rex continues the same client for a minute, and each pane picks
   up from the last byte shown. After longer, BekTTY redraws the panes from
   Rex's copy of the screen.
+- BekTTY starts on the terminal it last showed, or on the host list if you had
+  gone back to it. A plain SSH host starts a new shell.
 - tmux, Rex, and Eternal Terminal workspaces reopen when BekTTY restarts. Eternal
   Terminal shells pick up where they were. BekTTY asks each server to end a
   session that stays disconnected longer than a set time, 24 hours by default.

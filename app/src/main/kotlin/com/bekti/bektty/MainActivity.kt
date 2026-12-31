@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -16,9 +18,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.bekti.bektty.data.Settings
 import com.bekti.bektty.ui.BekttyApp
 import com.bekti.bektty.ui.theme.BekttyTheme
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** Shortcuts of the screen showing, for the system's keyboard shortcut list. */
@@ -30,10 +36,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val vault = (application as BekttyApplication).vault
-        if (savedInstanceState == null) hostToOpen = intent.getStringExtra(EXTRA_HOST)
+        hostToOpen = (savedInstanceState ?: intent.extras)?.getString(EXTRA_HOST)
+        val app = application as BekttyApplication
+        val start = lifecycleScope.launch {
+            val lastHost = app.sessions.lastHost()
+            show(app.vault.settings, app.vault.settings.first(), lastHost)
+        }
+        // Keeps the launch screen until the first screen is known, so the host list doesn't flash before a terminal.
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (start.isCompleted) content.viewTreeObserver.removeOnPreDrawListener(this)
+                return start.isCompleted
+            }
+        })
+    }
+
+    private fun show(saved: Flow<Settings>, initial: Settings, lastHost: String?) {
         setContent {
-            val settings by vault.settings.collectAsStateWithLifecycle(Settings())
+            val settings by saved.collectAsStateWithLifecycle(initial)
             val dark = when (settings.theme) {
                 Settings.AppTheme.System -> isSystemInDarkTheme()
                 Settings.AppTheme.Light -> false
@@ -45,9 +66,14 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(style, style)
             }
             BekttyTheme(darkTheme = dark) {
-                BekttyApp(hostToOpen = hostToOpen, onHostOpened = { hostToOpen = null })
+                BekttyApp(settings, lastHost, hostToOpen, onHostOpened = { hostToOpen = null })
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(EXTRA_HOST, hostToOpen)
     }
 
     override fun onNewIntent(intent: Intent) {
