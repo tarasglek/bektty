@@ -129,6 +129,7 @@ class TerminalView(context: Context) : View(context) {
     // The extra rows to ask for, and what asks. Before init, which sets the text size.
     private var wanted: Int? = null
     private val settled = Runnable {
+        reportGrid()
         wanted?.let { onGrow(it) }
         wanted = null
     }
@@ -446,7 +447,8 @@ class TerminalView(context: Context) : View(context) {
         if (fontSize == 0) return
         val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSize.toFloat(), resources.displayMetrics)
         painter = TerminalPainter(px.roundToInt(), typeface)
-        reportGrid()
+        // Not at once: a pinch goes through several text sizes.
+        settle()
         invalidate()
     }
 
