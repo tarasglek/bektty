@@ -2,6 +2,8 @@ package com.bekti.bektty.terminal
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TerminalInputTest {
@@ -59,5 +61,15 @@ class TerminalInputTest {
         input.modifiers.clear()
         runBlocking { input.play(KeySequence.parse("c")) }
         assertEquals("c", sent.last())
+    }
+
+    @Test
+    fun `text with line breaks from a keyboard is pasted, and Enter is typed`() {
+        assertTrue(isPaste("ls\nrm file"))
+        assertTrue(isPaste("ls\r\n"))
+        assertFalse(isPaste("\n"))
+        assertFalse(isPaste("\r\n"))
+        assertFalse(isPaste("ls -la"))
+        assertFalse(isPaste(""))
     }
 }

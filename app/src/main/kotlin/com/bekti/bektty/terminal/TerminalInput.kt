@@ -27,6 +27,9 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
      */
     var onImage: ((Uri, done: () -> Unit) -> Unit)? = null
 
+    /** Called with text to paste rather than type: what a touch keyboard inserts at once with line breaks in it. */
+    var onPasteText: (String) -> Unit = { focused()?.paste(it) }
+
     private var connection: Connection? = null
     private var deadKey = 0
 
@@ -174,7 +177,13 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
 
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
             super.commitText(text, newCursorPosition)
-            flush()
+            val inserted = editable?.toString().orEmpty()
+            if (isPaste(inserted)) {
+                editable?.clear()
+                onPasteText(inserted)
+            } else {
+                flush()
+            }
             return true
         }
 
@@ -195,7 +204,7 @@ class TerminalInput(private val focused: () -> TerminalPane?) {
         fun flush() {
             val pending: Editable = editable ?: return
             if (pending.isEmpty()) return
-            val text = pending.toString().replace('\n', '\r')
+            val text = pending.toString().replace("\r\n", "\r").replace('\n', '\r')
             pending.clear()
             focused()?.let { typeText(it, text) }
         }
@@ -222,6 +231,12 @@ internal fun typed(char: Int, modifiers: Int): String {
     val alt = if (modifiers and Ghostty.Mods.ALT != 0) "\u001b" else ""
     return alt + String(Character.toChars(code))
 }
+
+/**
+ * Whether [text] from a touch keyboard is pasted, such as from its clipboard history, as it has a line break
+ * among other text. A line break alone is the Enter key.
+ */
+internal fun isPaste(text: String) = text.length > 1 && text != "\r\n" && text.any { it == '\n' || it == '\r' }
 
 private val CONTROL_RANGE = 64..127
 private const val CONTROL_MASK = 31

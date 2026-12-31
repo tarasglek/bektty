@@ -302,15 +302,18 @@ private fun TerminalContent(
         if (uri != null && file != null) download(file, uri)
     }
 
-    fun paste() {
+    fun pasteText(text: String) {
         val pane = workspace.selected?.focused ?: return
+        val lines = text.contains('\n') || text.contains('\r')
+        if (lines && settings.confirmPaste) confirm = Confirm.Paste(pane, text) else pane.paste(text)
+    }
+
+    fun paste() {
         val clip = clipboard.primaryClip?.takeIf { it.itemCount > 0 } ?: return
         // A copied file, such as an image or a PDF, comes as a link to its content. Text has none.
         clip.getItemAt(0).uri?.let { return pasteFile(it) }
         val text = clip.getItemAt(0).coerceToText(context)?.toString()
-        if (text.isNullOrEmpty()) return
-        val lines = text.contains('\n') || text.contains('\r')
-        if (lines && settings.confirmPaste) confirm = Confirm.Paste(pane, text) else pane.paste(text)
+        if (!text.isNullOrEmpty()) pasteText(text)
     }
 
     fun copy(text: String, remote: Boolean) {
@@ -489,6 +492,7 @@ private fun TerminalContent(
                     onView = { view = it },
                     onShortcut = ::shortcutKey,
                     onPaste = ::paste,
+                    onPasteText = ::pasteText,
                     onImage = ::pasteFile,
                     onCopy = ::copy,
                     onOpenLink = ::openLink,
@@ -660,6 +664,7 @@ private fun TerminalArea(
     onView: (TerminalView) -> Unit,
     onShortcut: (KeyEvent) -> Boolean,
     onPaste: () -> Unit,
+    onPasteText: (String) -> Unit,
     onImage: (Uri, () -> Unit) -> Unit,
     onCopy: (String, Boolean) -> Unit,
     onOpenLink: (String) -> Unit,
@@ -706,6 +711,7 @@ private fun TerminalArea(
             view.onSwipeTab = { next -> workspace.selectRelative(if (next) 1 else -1) }
             view.onShortcut = onShortcut
             view.onPaste = onPaste
+            view.input.onPasteText = onPasteText
             view.input.onImage = onImage
             view.onCopy = onCopy
             view.onOpenLink = onOpenLink
